@@ -43,6 +43,35 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Settings_of_the_single_provider_version_become_the_first_provider()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var path = Path.Combine(dir.Path, "settings.json");
+                var protector = new ReversingProtector();
+                var key = "protected:" + protector.Protect("sk-old-key");
+                File.WriteAllText(path, "{\"EngineId\":\"builtin\",\"ModelId\":\"deepseek-chat\",\"BuiltIn\":{\"BaseUrl\":\"https://api.deepseek.com\",\"ApiKey\":\"" + key + "\",\"TimeoutSeconds\":90}}");
+                var store = new ChatSettingsStore(path, protector);
+
+                var loaded = store.Load();
+
+                var provider = Assert.Single(loaded.Providers);
+                Assert.Equal("https://api.deepseek.com", provider.BaseUrl);
+                Assert.Equal("sk-old-key", provider.ApiKey);
+                Assert.Equal(90, provider.TimeoutSeconds);
+                Assert.Equal("DeepSeek", provider.Name);
+                Assert.Equal("deepseek-chat", provider.LastModel);
+                Assert.Equal(provider.Id, loaded.ActiveProviderId);
+
+                store.Save(loaded);
+                var text = File.ReadAllText(path);
+                Assert.DoesNotContain("\"BuiltIn\"", text);
+                Assert.DoesNotContain("sk-old-key", text);
+                Assert.Equal("sk-old-key", new ChatSettingsStore(path, protector).Load().BuiltIn.ApiKey);
+            }
+        }
+
+        [Fact]
         public void Missing_file_gives_defaults()
         {
             using (var dir = new TempDirectory())

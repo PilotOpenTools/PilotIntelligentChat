@@ -249,14 +249,42 @@ namespace PilotIntelligentChat.Core.History
             return _protector.Unprotect(text.Substring(Prefix.Length));
         }
 
+        /// <summary>
+        /// Атомарная запись: во временный файл, затем замена. Замена файла в профиле иногда не удаётся из-за антивируса или индексатора
+        /// («Не удаётся удалить заменяемый файл»): пробуем несколько раз, в крайнем случае перезаписываем файл напрямую.
+        /// </summary>
         private void Write(string path, string json)
         {
-            var temp = path + ".tmp";
+            var temp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
             File.WriteAllText(temp, Prefix + _protector.Protect(json), Utf8);
-            if (File.Exists(path))
-                File.Replace(temp, path, null);
-            else
-                File.Move(temp, path);
+            try
+            {
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        if (File.Exists(path))
+                            File.Replace(temp, path, null);
+                        else
+                            File.Move(temp, path);
+                        return;
+                    }
+                    catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && attempt < 4)
+                    {
+                        System.Threading.Thread.Sleep(50 * attempt);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        _log?.Invoke("history-replace-fallback", new { ex.Message });
+                        File.Copy(temp, path, true);
+                        return;
+                    }
+                }
+            }
+            finally
+            {
+                TryDelete(temp);
+            }
         }
 
         private static void TryDelete(string path)

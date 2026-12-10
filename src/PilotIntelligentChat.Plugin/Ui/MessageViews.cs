@@ -30,6 +30,7 @@ namespace PilotIntelligentChat.Plugin.Ui
                 Padding = new Thickness(0),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Visibility = Visibility.Collapsed, // пока текста нет (идут только рассуждения или инструменты), пустое поле не занимает места
             };
             AutomationProperties.SetAutomationId(_body, UiIds.AssistantMessage);
 
@@ -98,6 +99,8 @@ namespace PilotIntelligentChat.Plugin.Ui
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 _renderScheduled = false;
+                if (_text.Length > 0)
+                    _body.Visibility = Visibility.Visible;
                 _body.Document = FlowRenderer.Render(_text.ToString());
             }), DispatcherPriority.Background);
         }

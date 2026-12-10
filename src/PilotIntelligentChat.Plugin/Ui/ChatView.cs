@@ -41,8 +41,8 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly Button _send;
         private readonly Button _stop;
         private readonly ComboBox _mode;
-        private readonly ComboBox _provider = new ComboBox { Width = 150, Margin = new Thickness(0, 0, 6, 0), DisplayMemberPath = "Name", SelectedValuePath = "Id" };
-        private readonly ComboBox _model = new ComboBox { Width = 210, IsEditable = true, Margin = new Thickness(0, 0, 4, 0) };
+        private readonly ComboBox _provider = new ComboBox { MinWidth = 150, Margin = new Thickness(0, 0, 6, 0), DisplayMemberPath = "Name", SelectedValuePath = "Id", VerticalAlignment = VerticalAlignment.Center };
+        private readonly ComboBox _model = new ComboBox { Width = 220, IsEditable = true, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _refreshModels = new Button { Content = "↻", Width = 26, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Получить список моделей у провайдера" };
         private readonly TextBlock _status;
         private readonly TextBlock _agentInfo;
@@ -83,15 +83,15 @@ namespace PilotIntelligentChat.Plugin.Ui
             Children.Add(main);
 
             // ---- шапка ----
-            var header = new DockPanel { Margin = new Thickness(8, 8, 12, 4), LastChildFill = true };
-            var toggle = new Button { Content = "☰", Width = 30, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Показать или скрыть список чатов" };
+            // WrapPanel: на узком окне элементы шапки переносятся на вторую строку и не обрезаются.
+            var header = new WrapPanel { Margin = new Thickness(8, 8, 12, 4) };
+            var toggle = new Button { Content = "☰", Width = 30, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Показать или скрыть список чатов", VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetAutomationId(toggle, UiIds.Sidebar);
             toggle.Click += (s, e) => ToggleSidebar();
-            DockPanel.SetDock(toggle, Dock.Left);
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-            DockPanel.SetDock(buttons, Dock.Right);
-
+            var providerItem = new Style(typeof(ComboBoxItem));
+            providerItem.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding("Name")));
+            _provider.ItemContainerStyle = providerItem;
             AutomationProperties.SetAutomationId(_provider, UiIds.Provider);
             AutomationProperties.SetName(_provider, "Провайдер");
             _provider.SelectionChanged += OnProviderSelected;
@@ -110,27 +110,26 @@ namespace PilotIntelligentChat.Plugin.Ui
             AutomationProperties.SetAutomationId(_refreshModels, UiIds.RefreshModels);
             _refreshModels.Click += async (s, e) => await RefreshModelsAsync();
 
-            _mode = new ComboBox { Width = 180, Margin = new Thickness(0, 0, 8, 0), ItemsSource = ModeNames, ToolTip = "Только чтение: агент не видит инструментов записи. Запись: каждое изменение подтверждается карточкой в этом окне." };
+            _mode = new ComboBox { MinWidth = 190, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, ItemsSource = ModeNames, ToolTip = "Только чтение: агент не видит инструментов записи. Запись: каждое изменение подтверждается карточкой в этом окне." };
             AutomationProperties.SetAutomationId(_mode, UiIds.Mode);
             AutomationProperties.SetName(_mode, "Режим записи");
             _mode.SelectedIndex = host.Mode.Mode == WriteMode.ReadWrite ? 1 : 0;
             _mode.SelectionChanged += OnModeSelected;
             host.Mode.Changed += OnModeChangedElsewhere;
 
-            var settings = new Button { Content = "Настройки", Padding = new Thickness(10, 3, 10, 3) };
+            var settings = new Button { Content = "Настройки", Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetAutomationId(settings, UiIds.Settings);
-            settings.Click += (s, e) => OpenSettings();
+            settings.Click += (s, e) => RunGuarded(OpenSettings);
+            _refreshModels.VerticalAlignment = VerticalAlignment.Center;
 
-            buttons.Children.Add(_provider);
-            buttons.Children.Add(_model);
-            buttons.Children.Add(_refreshModels);
-            buttons.Children.Add(_mode);
-            buttons.Children.Add(settings);
-
-            _agentInfo = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = SystemColors.GrayTextBrush, TextTrimming = TextTrimming.CharacterEllipsis };
+            _agentInfo = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = SystemColors.GrayTextBrush, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280, Margin = new Thickness(0, 0, 8, 0) };
             header.Children.Add(toggle);
-            header.Children.Add(buttons);
             header.Children.Add(_agentInfo);
+            header.Children.Add(_provider);
+            header.Children.Add(_model);
+            header.Children.Add(_refreshModels);
+            header.Children.Add(_mode);
+            header.Children.Add(settings);
             SetRow(header, 0);
             main.Children.Add(header);
 
@@ -201,18 +200,19 @@ namespace PilotIntelligentChat.Plugin.Ui
             var top = new DockPanel { Margin = new Thickness(10, 10, 10, 6) };
             var newChat = new Button { Content = "＋ Новый чат", Padding = new Thickness(10, 4, 10, 4) };
             AutomationProperties.SetAutomationId(newChat, UiIds.NewChat);
-            newChat.Click += (s, e) => StartNewChat();
+            newChat.Click += (s, e) => RunGuarded(StartNewChat);
             top.Children.Add(newChat);
             DockPanel.SetDock(top, Dock.Top);
             panel.Children.Add(top);
 
             var clear = new Button { Content = "Очистить историю…", Margin = new Thickness(10, 6, 10, 10), Padding = new Thickness(8, 3, 8, 3), Visibility = Visibility.Visible };
-            clear.Click += (s, e) => ClearHistory();
+            clear.Click += (s, e) => RunGuarded(ClearHistory);
             DockPanel.SetDock(clear, Dock.Bottom);
             panel.Children.Add(clear);
 
             AutomationProperties.SetAutomationId(_chatList, UiIds.ChatList);
             _chatList.Background = Brushes.Transparent;
+            ScrollViewer.SetHorizontalScrollBarVisibility(_chatList, ScrollBarVisibility.Disabled); // длинные названия обрезаются многоточием, а не уходят в горизонтальную прокрутку
             _chatList.SelectionChanged += OnChatSelected;
             panel.Children.Add(_chatList);
 
@@ -250,6 +250,7 @@ namespace PilotIntelligentChat.Plugin.Ui
                         },
                         IsEnabled = false,
                     });
+                    AutomationProperties.SetName((DependencyObject)_chatList.Items[0], "Список чатов пуст");
                 }
             }
             finally
@@ -273,11 +274,12 @@ namespace PilotIntelligentChat.Plugin.Ui
             content.Children.Add(sub);
 
             var item = new ListBoxItem { Content = content, Tag = summary.Id, ToolTip = summary.Title };
+            AutomationProperties.SetName(item, summary.Title); // иначе читалки экрана и автотесты видят имя типа ListBoxItem
             var menu = new ContextMenu();
             var rename = new MenuItem { Header = "Переименовать…" };
-            rename.Click += (s, e) => RenameChat(summary);
+            rename.Click += (s, e) => RunGuarded(() => RenameChat(summary));
             var delete = new MenuItem { Header = "Удалить" };
-            delete.Click += (s, e) => DeleteChat(summary);
+            delete.Click += (s, e) => RunGuarded(() => DeleteChat(summary));
             menu.Items.Add(rename);
             menu.Items.Add(delete);
             item.ContextMenu = menu;
@@ -295,7 +297,7 @@ namespace PilotIntelligentChat.Plugin.Ui
 
         private void RenameChat(ChatSummary summary)
         {
-            var title = TextPrompt.Ask(Window.GetWindow(this), "Переименовать чат", "Название чата:", summary.Title);
+            var title = TextPrompt.Ask(OwnerWindow(), "Переименовать чат", "Название чата:", summary.Title);
             if (title == null)
                 return;
             _host.History.Rename(summary.Id, title);
@@ -306,7 +308,7 @@ namespace PilotIntelligentChat.Plugin.Ui
 
         private void DeleteChat(ChatSummary summary)
         {
-            if (MessageBox.Show(Window.GetWindow(this), "Удалить чат «" + summary.Title + "»?", ChatHost.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (Confirm("Удалить чат «" + summary.Title + "»?", MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
             _host.History.Delete(summary.Id);
             if (_record != null && _record.Id == summary.Id)
@@ -319,7 +321,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         {
             if (_host.History.List().Count == 0)
                 return;
-            if (MessageBox.Show(Window.GetWindow(this), "Удалить все сохранённые чаты? Это нельзя отменить.", ChatHost.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (Confirm("Удалить все сохранённые чаты? Это нельзя отменить.", MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
             _host.History.Clear();
             StartNewChat();
@@ -610,8 +612,22 @@ namespace PilotIntelligentChat.Plugin.Ui
 
         private void OpenSettings()
         {
-            var window = new SettingsWindow(_host) { Owner = Window.GetWindow(this) };
+            var owner = OwnerWindow();
+            var window = new SettingsWindow(_host) { Owner = owner };
+            if (owner == null)
+                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             window.ShowDialog();
+        }
+
+        /// <summary>Окно клиента для диалогов. Вид во вкладке не всегда принадлежит Window (GetWindow возвращает null), тогда берём главное окно приложения.</summary>
+        private Window OwnerWindow() => Window.GetWindow(this) ?? Application.Current?.MainWindow;
+
+        private MessageBoxResult Confirm(string text, MessageBoxImage image)
+        {
+            var owner = OwnerWindow();
+            return owner != null
+                ? MessageBox.Show(owner, text, ChatHost.Title, MessageBoxButton.YesNo, image)
+                : MessageBox.Show(text, ChatHost.Title, MessageBoxButton.YesNo, image);
         }
 
         // ---- новый чат, сброс соединения ----
@@ -673,7 +689,9 @@ namespace PilotIntelligentChat.Plugin.Ui
             {
                 "Агент работает от вашей учётной записи Pilot и видит только то, что доступно вам: ищет объекты, читает атрибуты и структуру, видит выбранное в обозревателе.",
                 "Данные, которые запрашивает агент, уходят выбранной вами модели: " + Destination(settings) + ".",
-                "Режим «Только чтение» включён по умолчанию. Запись включается переключателем сверху и подтверждается карточкой на каждое изменение.",
+                _host.Mode.Mode == WriteMode.ReadWrite
+                    ? "Включён режим записи: каждое изменение подтверждается карточкой. Вернуться к чтению можно переключателем сверху."
+                    : "Режим «Только чтение»: запись включается переключателем сверху и подтверждается карточкой на каждое изменение.",
             };
             if (settings.EngineId == EngineIds.BuiltIn)
             {

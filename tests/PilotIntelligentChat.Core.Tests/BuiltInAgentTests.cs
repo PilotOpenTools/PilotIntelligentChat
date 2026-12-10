@@ -230,7 +230,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal("Привет!", rig.Sink.AllText);
             var messages = (JArray)rig.Body(0)["messages"];
             Assert.Equal("system", (string)messages[0]["role"]);
-            Assert.Equal("СИСТЕМА", (string)messages[0]["content"]);
+            Assert.StartsWith("СИСТЕМА", (string)messages[0]["content"]);
             Assert.Equal("user", (string)messages[1]["role"]);
             Assert.Equal("здравствуй", (string)messages[1]["content"]);
         }

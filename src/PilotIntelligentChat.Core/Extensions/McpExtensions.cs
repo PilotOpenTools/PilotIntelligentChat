@@ -24,7 +24,10 @@ namespace PilotIntelligentChat.Core.Extensions
     /// </summary>
     public sealed class McpExtensions : IToolSession, IToolDescriber
     {
-        private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(8);
+
+        /// <summary>Локальной программе (например npx) на первый запуск нужно больше времени: она может скачивать пакет.</summary>
+        private static readonly TimeSpan LocalConnectTimeout = TimeSpan.FromSeconds(40);
         private static readonly TimeSpan CallTimeout = TimeSpan.FromMinutes(3);
         private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromMinutes(2);
         private static readonly Regex NameChars = new Regex("[^A-Za-z0-9_-]+", RegexOptions.Compiled);
@@ -88,13 +91,14 @@ namespace PilotIntelligentChat.Core.Extensions
             }
 
             McpClient client = null;
+            var timeout = string.IsNullOrWhiteSpace(server.Url) ? LocalConnectTimeout : ConnectTimeout;
             try
             {
                 var transport = _transports(server);
                 client = new McpClient(transport, prefix);
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
                 {
-                    limit.CancelAfter(ConnectTimeout);
+                    limit.CancelAfter(timeout);
                     await client.InitializeAsync(limit.Token).ConfigureAwait(false);
                     var tools = await client.ListToolsAsync(limit.Token).ConfigureAwait(false);
                     lock (_gate)
@@ -108,7 +112,7 @@ namespace PilotIntelligentChat.Core.Extensions
             }
             catch (Exception ex) when (!(ex is OperationCanceledException) || !cancellation.IsCancellationRequested)
             {
-                var detail = ex is OperationCanceledException ? "не ответил за " + (int)ConnectTimeout.TotalSeconds + " с" : ex.Message;
+                var detail = ex is OperationCanceledException ? "не ответил за " + (int)timeout.TotalSeconds + " с" : ex.Message;
                 var stderr = client?.Diagnostics();
                 client?.Dispose();
                 _log?.Invoke("mcp-failed", new { server = label, detail });

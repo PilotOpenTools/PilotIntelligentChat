@@ -145,8 +145,9 @@ namespace PilotIntelligentChat.Core.Agent
                     cancellation.ThrowIfCancellationRequested();
                     TrimHistory();
 
-                    var messages = BuildRequest();
-                    var tools = _tools.ListTools().Select(ToOpenAiTool).ToList();
+                    var definitions = _tools.ListTools();
+                    var messages = BuildRequest(definitions);
+                    var tools = definitions.Select(ToOpenAiTool).ToList();
                     var timer = Stopwatch.StartNew();
                     var response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
                     _log?.Invoke("model-request", new
@@ -272,14 +273,26 @@ namespace PilotIntelligentChat.Core.Agent
                 : text.Substring(0, MaxToolResultChars) + "\n…[ответ обрезан: показано " + MaxToolResultChars + " из " + text.Length + " символов; уточни запрос]";
         }
 
-        private List<JObject> BuildRequest()
+        private List<JObject> BuildRequest(IReadOnlyList<McpToolDefinition> definitions)
         {
             var messages = new List<JObject>();
-            if (!string.IsNullOrWhiteSpace(_systemPrompt))
-                messages.Add(Message("system", _systemPrompt));
+            var system = (_systemPrompt ?? "").TrimEnd() + "\n\n" + ModeNote(definitions);
+            messages.Add(Message("system", system.Trim()));
             lock (_gate)
                 messages.AddRange(_history);
             return messages;
+        }
+
+        /// <summary>
+        /// Что можно менять прямо сейчас. Режим записи переключается посреди чата, а модель по прежним ответам продолжает считать,
+        /// что записи нет (или есть): актуальный список инструментов изменения сообщается в каждом запросе.
+        /// </summary>
+        public static string ModeNote(IReadOnlyList<McpToolDefinition> definitions)
+        {
+            var writers = definitions.Where(t => !t.ReadOnly).Select(t => t.Name).ToList();
+            return writers.Count > 0
+                ? "Сейчас включён режим записи: тебе доступны инструменты изменения (" + string.Join(", ", writers) + "). Каждое изменение пользователь подтверждает карточкой. Если раньше в разговоре запись была недоступна, ориентируйся на этот список, а не на прежние ответы."
+                : "Сейчас режим «Только чтение»: инструментов изменения нет. Если пользователь просит что-то изменить, попроси включить запись переключателем в окне чата. Если раньше в разговоре запись была включена, ориентируйся на это, а не на прежние ответы.";
         }
 
         /// <summary>

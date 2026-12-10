@@ -337,17 +337,37 @@ namespace PilotIntelligentChat.Plugin.Hosting
         public void ApplySettings(ChatSettings settings)
         {
             Store.Save(settings);
+            var previous = Settings;
             Settings = settings;
             lock (_gate)
             {
-                _http?.Dispose();
+                // Идущий ответ ещё пользуется старыми клиентами: закрывать их сразу нельзя (запрос оборвался бы ложной ошибкой), их закроют позже.
+                RetireLater(_http);
                 _http = null;
-                _httpNoRedirect?.Dispose();
+                RetireLater(_httpNoRedirect);
                 _httpNoRedirect = null;
-                _history = null;
+                if (previous == null || previous.SaveHistory != settings.SaveHistory || previous.HistoryMaxChats != settings.HistoryMaxChats)
+                    _history = null;
             }
             Log.Write("settings-saved", new { engine = settings.EngineId, model = settings.ModelId, allowed = settings.AllowedDatabases });
             SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static void RetireLater(HttpClient client)
+        {
+            if (client == null)
+                return;
+            Task.Delay(TimeSpan.FromMinutes(5)).ContinueWith(_ =>
+            {
+                try
+                {
+                    client.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Уже закрыт.
+                }
+            });
         }
 
         private void Shutdown()

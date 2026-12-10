@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PilotIntelligentChat.Core.Pilot;
 
 namespace PilotIntelligentChat.Core.Settings
@@ -228,6 +229,13 @@ namespace PilotIntelligentChat.Core.Settings
             return allowed.Any(d => string.Equals(d, database ?? "", StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>
+        /// Поля из файла настроек, которых нет в этой версии. Нужны для переноса настроек версии, где был один блок «BuiltIn»
+        /// (см. <see cref="ChatSettingsStore"/>): сохранённый адрес и ключ не должны пропадать при обновлении.
+        /// </summary>
+        [JsonExtensionData]
+        public IDictionary<string, JToken> ExtensionData { get; set; }
+
         public ChatSettings Clone() => JsonConvert.DeserializeObject<ChatSettings>(JsonConvert.SerializeObject(this));
     }
 
@@ -307,6 +315,7 @@ namespace PilotIntelligentChat.Core.Settings
             settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
             settings.Providers = settings.Providers ?? new List<BuiltInAgentSettings>();
             settings.McpServers = settings.McpServers ?? new List<McpServerSetting>();
+            MigrateSingleProvider(settings);
             settings.Files = settings.Files ?? new FileAccessSettings();
             settings.Files.Folders = settings.Files.Folders ?? new List<FolderGrant>();
             settings.Web = settings.Web ?? new WebAccessSettings();
@@ -321,6 +330,35 @@ namespace PilotIntelligentChat.Core.Settings
                 server.Environment = server.Environment ?? new List<EnvVarSetting>();
             }
             _ = settings.BuiltIn; // гарантирует хотя бы одного провайдера
+        }
+
+        /// <summary>Перенос настроек первой версии: один блок «BuiltIn» (адрес, ключ, заголовки) становится первым провайдером.</summary>
+        private static void MigrateSingleProvider(ChatSettings settings)
+        {
+            if (settings.ExtensionData == null || !settings.ExtensionData.TryGetValue("BuiltIn", out var legacyToken))
+                return;
+            settings.ExtensionData.Remove("BuiltIn");
+            if (settings.Providers.Count > 0 || !(legacyToken is JObject legacyObject))
+                return;
+
+            BuiltInAgentSettings legacy;
+            try
+            {
+                legacy = legacyObject.ToObject<BuiltInAgentSettings>();
+            }
+            catch (JsonException)
+            {
+                return;
+            }
+            if (legacy == null)
+                return;
+            legacy.Id = BuiltInAgentSettings.DefaultId;
+            var preset = ProviderPreset.All.FirstOrDefault(p => string.Equals(p.BaseUrl, (legacy.BaseUrl ?? "").TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
+            legacy.Name = preset?.Name ?? "Провайдер";
+            if (string.IsNullOrWhiteSpace(legacy.LastModel))
+                legacy.LastModel = settings.ModelId;
+            settings.Providers.Add(legacy);
+            settings.ActiveProviderId = legacy.Id;
         }
 
         /// <summary>Применяет преобразование ко всем секретам: ключам провайдеров и значениям, помеченным секретными.</summary>

@@ -257,7 +257,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
         private static IReadOnlyList<McpToolDefinition> BuildDefinitions() => new[]
         {
-            new McpToolDefinition("whoami", "Текущий пользователь клиента Pilot: логин, имя, должности, id базы.", Schema(new JObject()), true),
+            new McpToolDefinition("whoami", "Текущий пользователь клиента Pilot: логин, имя, должности, databaseId (id базы, не объекта) и rootId (корневой объект дерева, с него начинай get_children).", Schema(new JObject()), true),
             new McpToolDefinition("search_objects",
                 "Поиск объектов Pilot по словам из названия и атрибутов и/или по типу. Чтобы получить все объекты типа (например все проекты), передай только type без query. Возвращает id, название, имя и заголовок типа.",
                 Schema(new JObject { ["query"] = Str("Слова для поиска; можно опустить, если задан type"), ["type"] = Str("Имя или заголовок типа из list_types, необязательно"), ["max"] = Num("До 50, по умолчанию 20") }), true),

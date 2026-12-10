@@ -49,12 +49,12 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var person = _repository.GetCurrentPerson();
             return new PilotUser
             {
-                Id = Guid.Empty,
                 Login = person.Login,
                 Name = person.DisplayName,
                 IsAdmin = person.IsAdmin,
                 Positions = person.Positions.Select(p => _repository.GetOrganisationUnit(p.Position)?.Title).Where(t => t != null).ToArray(),
                 DatabaseId = _repository.GetDatabaseId(),
+                RootId = SystemObjectIds.RootObjectId,
             };
         });
 

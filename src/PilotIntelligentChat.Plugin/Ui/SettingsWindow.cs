@@ -68,15 +68,15 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly ComboBox _model = new ComboBox { IsEditable = true };
         private readonly Button _fetchModels = new Button { Content = "Получить список", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
         private readonly TextBlock _modelsResult = Note();
-        private readonly TextBox _timeout = new TextBox { Width = 70 };
-        private readonly TextBox _toolRounds = new TextBox { Width = 70 };
+        private readonly TextBox _timeout = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
+        private readonly TextBox _toolRounds = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly Button _test = new Button { Content = "Проверить подключение", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
         private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
         // ---- вкладка «Доступ» ----
         private readonly CheckBox _filesEnabled = new CheckBox { Content = "Разрешить агенту работать с файлами на этом компьютере" };
         private readonly TextBox _folders = Multiline(110);
-        private readonly TextBox _maxReadKb = new TextBox { Width = 70 };
+        private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly CheckBox _webEnabled = new CheckBox { Content = "Разрешить агенту читать страницы по сети (инструмент web_fetch)" };
         private readonly TextBox _webHosts = Multiline(80);
 
@@ -118,7 +118,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly TextBox _allowedDatabases = new TextBox();
         private readonly TextBox _instructions = Multiline(90);
         private readonly CheckBox _saveHistory = new CheckBox { Content = "Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)" };
-        private readonly TextBox _maxChats = new TextBox { Width = 70 };
+        private readonly TextBox _maxChats = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
 
         private CancellationTokenSource _network;
 
@@ -129,7 +129,7 @@ namespace PilotIntelligentChat.Plugin.Ui
 
             Title = "Чат с ИИ: настройки";
             Width = 760;
-            Height = 740;
+            Height = Math.Min(740, SystemParameters.WorkArea.Height * 0.92);
             MinWidth = 600;
             MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -145,6 +145,11 @@ namespace PilotIntelligentChat.Plugin.Ui
             _engine.ItemsSource = Engines;
             _engine.DisplayMemberPath = "Value";
             _engine.SelectedValuePath = "Key";
+            NameItems(_engine, "Value", typeof(ComboBoxItem));
+            NameItems(_providers, "Name", typeof(ComboBoxItem));
+            NameItems(_preset, "Name", typeof(ComboBoxItem));
+            NameItems(_servers, "Name", typeof(ListBoxItem));
+            NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             _engine.SelectionChanged += (s, e) =>
             {
@@ -229,8 +234,6 @@ namespace PilotIntelligentChat.Plugin.Ui
             page.Children.Add(_clearKey);
             page.Children.Add(Hint("Ключ хранится зашифрованно (DPAPI, ваша учётная запись Windows) и в журнал не попадает. Для локальных моделей ключ не нужен."));
 
-            page.Children.Add(Labeled("Дополнительные заголовки (по одному в строке: Имя: значение)", _headers));
-
             page.Children.Add(Heading("Модель"));
             var modelRow = new DockPanel();
             DockPanel.SetDock(_fetchModels, Dock.Right);
@@ -243,16 +246,20 @@ namespace PilotIntelligentChat.Plugin.Ui
             page.Children.Add(_modelsResult);
             page.Children.Add(Hint("Модель должна поддерживать вызов инструментов (tools). Например gpt-4.1, deepseek-chat или имя модели в Ollama."));
 
-            var advanced = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-            advanced.Children.Add(Labeled("Ожидание ответа, с", _timeout));
-            advanced.Children.Add(new Border { Width = 24 });
-            advanced.Children.Add(Labeled("Раундов инструментов за ответ", _toolRounds));
-            page.Children.Add(advanced);
-
             AutomationProperties.SetAutomationId(_test, UiIds.SettingsTest);
             _test.Click += async (s, e) => await TestConnectionAsync();
             page.Children.Add(_test);
             page.Children.Add(_testResult);
+
+            // Редкие поля свёрнуты, чтобы кнопка проверки и её результат помещались в окно без прокрутки.
+            var advanced = new StackPanel();
+            advanced.Children.Add(Labeled("Дополнительные заголовки (по одному в строке: Имя: значение)", _headers));
+            var limits = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            limits.Children.Add(Labeled("Ожидание ответа, с", _timeout));
+            limits.Children.Add(new Border { Width = 24 });
+            limits.Children.Add(Labeled("Раундов инструментов за ответ", _toolRounds));
+            advanced.Children.Add(limits);
+            page.Children.Add(new Expander { Header = "Дополнительно: заголовки, ожидание, число раундов", Content = advanced, Margin = new Thickness(0, 14, 0, 0) });
             return page;
         }
 
@@ -550,7 +557,10 @@ namespace PilotIntelligentChat.Plugin.Ui
             _clearKey.IsChecked = false;
             UpdateKeyState();
             _provider.Headers = SettingsText.ParseHeaders(_headers.Text, _provider.Headers);
-            _provider.LastModel = (_model.Text ?? "").Trim();
+            var modelText = (_model.Text ?? "").Trim();
+            if (modelText.Length == 0 && _model.SelectedItem is string chosen)
+                modelText = chosen.Trim();
+            _provider.LastModel = modelText;
             _provider.TimeoutSeconds = ParseInt(_timeout.Text, _provider.TimeoutSeconds, 10, 1800);
             _provider.MaxToolRounds = ParseInt(_toolRounds.Text, _provider.MaxToolRounds, 1, 50);
         }
@@ -936,6 +946,14 @@ namespace PilotIntelligentChat.Plugin.Ui
             {
                 MessageBox.Show(this, "Папка: " + folder, Title);
             }
+        }
+
+        /// <summary>Имя элемента списка для UI Automation: без этого читалки экрана и автотесты видят только имя типа («System.Windows.Controls.ListBoxItem»).</summary>
+        private static void NameItems(ItemsControl control, string path, Type containerType)
+        {
+            var style = new Style(containerType);
+            style.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding(path)));
+            control.ItemContainerStyle = style;
         }
 
         private static ScrollViewer Page(StackPanel content)

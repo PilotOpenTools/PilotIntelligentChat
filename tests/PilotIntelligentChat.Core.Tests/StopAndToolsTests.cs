@@ -68,6 +68,29 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Current_write_mode_is_told_to_the_model_in_every_request()
+        {
+            var mode = new WriteModeSwitch();
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            var agent = new BuiltInAgentConnection(new HttpClient(handler), Settings(), "m", "СИСТЕМА",
+                new PilotTools(new FakeGateway(), new FakeConfirmations(), mode), new RecordingSink());
+            await agent.StartAsync(CancellationToken.None);
+
+            await agent.PromptAsync("первый", CancellationToken.None);
+            mode.Set(WriteMode.ReadWrite);
+            await agent.PromptAsync("второй", CancellationToken.None);
+
+            var first = (string)JObject.Parse(handler.Bodies[0])["messages"][0]["content"];
+            var second = (string)JObject.Parse(handler.Bodies[1])["messages"][0]["content"];
+            Assert.StartsWith("СИСТЕМА", first);
+            Assert.Contains("Только чтение", first);
+            Assert.DoesNotContain("set_attribute", first);
+            Assert.Contains("режим записи", second);
+            Assert.Contains("set_attribute", second);
+            Assert.Contains("create_object", second);
+        }
+
+        [Fact]
         public async Task Model_requests_and_tool_calls_are_logged_without_arguments_or_texts()
         {
             var log = new List<KeyValuePair<string, object>>();

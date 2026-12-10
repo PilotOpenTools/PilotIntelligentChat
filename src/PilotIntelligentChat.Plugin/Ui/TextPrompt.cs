@@ -40,6 +40,8 @@ namespace PilotIntelligentChat.Plugin.Ui
         public static string Ask(Window owner, string title, string label, string initial)
         {
             var window = new TextPrompt(title, label, initial) { Owner = owner };
+            if (owner == null)
+                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             return window.ShowDialog() == true && !string.IsNullOrWhiteSpace(window._box.Text) ? window._box.Text.Trim() : null;
         }
     }

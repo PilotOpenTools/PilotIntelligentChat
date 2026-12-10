@@ -15,12 +15,16 @@ namespace PilotIntelligentChat.Core.Pilot
 
     public sealed class PilotUser
     {
-        public Guid Id { get; set; }
+        public Guid? Id { get; set; }
         public string Login { get; set; }
         public string Name { get; set; }
         public bool IsAdmin { get; set; }
         public string[] Positions { get; set; }
+        /// <summary>Идентификатор базы. Это не идентификатор объекта: деревом он не пользуется.</summary>
         public Guid DatabaseId { get; set; }
+
+        /// <summary>Идентификатор корневого объекта дерева: с него начинается обход через get_children.</summary>
+        public Guid? RootId { get; set; }
     }
 
     public sealed class ObjectBrief
