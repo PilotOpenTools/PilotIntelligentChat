@@ -1001,6 +1001,16 @@ namespace PilotIntelligentChat.Plugin.Ui
             var style = new Style(containerType) { BasedOn = ChatTheme.Style(themed) };
             style.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding(path)));
             control.ItemContainerStyle = style;
+
+            if (control is ComboBox)
+            {
+                // Шаблон элемента вместо DisplayMemberPath: так подпись видна и в закрытом списке, и в раскрытом.
+                control.DisplayMemberPath = null;
+                var text = new FrameworkElementFactory(typeof(TextBlock));
+                text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(path));
+                text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+                control.ItemTemplate = new DataTemplate { VisualTree = text };
+            }
         }
 
         private static ScrollViewer Page(StackPanel content)

@@ -601,6 +601,7 @@
                               HorizontalAlignment="Left" VerticalAlignment="Center"
                               Content="{TemplateBinding SelectionBoxItem}"
                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                               ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
             <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Visibility="Collapsed" Style="{DynamicResource ComboEditBox}"
                      Margin="9,0,0,0" VerticalAlignment="Center" Focusable="True" IsReadOnly="{TemplateBinding IsReadOnly}"/>

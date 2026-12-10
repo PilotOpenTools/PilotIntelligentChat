@@ -91,11 +91,11 @@ namespace PilotIntelligentChat.UiPreview
             var host = CreateHost(work, theme, configured: true);
             var view = new ChatView(host);
             var panel = view.PreviewModelPicker();
-            var holder = new Border { Padding = new Thickness(30), Width = 480 };
+            var holder = new Border { Padding = new Thickness(30), Width = 520 };
             holder.SetResourceReference(Border.BackgroundProperty, "Bg");
             ChatTheme.Attach(holder);
             holder.Child = panel;
-            Capture(holder, 480, 560, Path.Combine(output, theme + "-picker.png"));
+            Capture(holder, 520, 600, Path.Combine(output, theme + "-picker.png"));
         }
 
         public static void Settings(string work, string theme, string output, string tab)
@@ -153,7 +153,7 @@ namespace PilotIntelligentChat.UiPreview
             var request = new ConfirmationRequest
             {
                 Title = "создать папку «Проекты 2025»",
-                Lines = new[] { "Тип: Папка проектов", "Родитель: Корень базы", "Атрибут «Название»: Проекты 2025", "Ожидает вашего решения до 14:32:10." },
+                Lines = new[] { "Тип: Папка проектов", "Родитель: Корень базы", "Атрибут «Название»: Проекты 2025" },
             };
             _ = view.RequestConfirmationAsync(request, TimeSpan.FromMinutes(5), CancellationToken.None);
             view.PreviewBusy();
@@ -193,6 +193,14 @@ namespace PilotIntelligentChat.UiPreview
             if (w == 0 || h == 0)
                 throw new InvalidOperationException("Пустой размер окна: " + file);
             var bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            if (existingWindow != null && existingWindow.Background != null)
+            {
+                // Содержимое окна прозрачно: фон задан самому окну, без него тёмная тема на снимке выглядела бы на белом.
+                var backdrop = new DrawingVisual();
+                using (var context = backdrop.RenderOpen())
+                    context.DrawRectangle(existingWindow.Background, null, new Rect(0, 0, w, h));
+                bitmap.Render(backdrop);
+            }
             bitmap.Render(content);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));

@@ -81,7 +81,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             };
             _search.PreviewKeyDown += OnSearchKey;
 
-            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 330, Content = _list, Margin = new Thickness(0, 0, 0, 2) };
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 370, Content = _list, Margin = new Thickness(0, 0, 0, 2) };
             var divider1 = new Border { Height = 1 }.Themed(Border.BackgroundProperty, "Border");
             var divider2 = new Border { Height = 1, Margin = new Thickness(0, 2, 0, 2) }.Themed(Border.BackgroundProperty, "Border");
 
