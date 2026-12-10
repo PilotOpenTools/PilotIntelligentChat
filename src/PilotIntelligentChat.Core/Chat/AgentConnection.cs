@@ -42,3 +42,16 @@ namespace PilotIntelligentChat.Core.Chat
         string Diagnostics();
     }
 }
+
+namespace PilotIntelligentChat.Core.Chat
+{
+    /// <summary>Агент, беседу которого можно сохранить и продолжить после перезапуска клиента (встроенный).</summary>
+    public interface IRestorableAgent
+    {
+        /// <summary>Копия истории сообщений в формате OpenAI.</summary>
+        Newtonsoft.Json.Linq.JArray ExportHistory();
+
+        /// <summary>Загружает историю до первого сообщения. Прежняя история заменяется.</summary>
+        void RestoreHistory(Newtonsoft.Json.Linq.JArray history);
+    }
+}

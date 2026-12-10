@@ -9,6 +9,7 @@ using Newtonsoft.Json.Linq;
 using PilotIntelligentChat.Core.Chat;
 using PilotIntelligentChat.Core.Mcp;
 using PilotIntelligentChat.Core.Settings;
+using PilotIntelligentChat.Core.Tools;
 
 namespace PilotIntelligentChat.Core.Agent
 {
@@ -17,7 +18,7 @@ namespace PilotIntelligentChat.Core.Agent
     /// Не запускает внешних программ: модель вызывается по HTTP (OpenAI-совместимый API), инструменты Pilot вызываются прямо в коде модуля,
     /// без моста и канала. Запись по-прежнему идёт только через карточку подтверждения в клиенте (внутри инструментов).
     /// </summary>
-    public sealed class BuiltInAgentConnection : IAgentConnection
+    public sealed class BuiltInAgentConnection : IAgentConnection, IRestorableAgent
     {
         public const string DisplayNameText = "Встроенный агент";
         private const int MaxToolResultChars = 40000;
@@ -50,14 +51,17 @@ namespace PilotIntelligentChat.Core.Agent
 
         public bool IsStarted => _started;
 
-        public Task StartAsync(CancellationToken cancellation)
+        public async Task StartAsync(CancellationToken cancellation)
         {
-            // Сети здесь нет: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
+            // К модели здесь не ходим: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
             OpenAiChatClient.EndpointOf(_settings.BaseUrl);
             if (_model.Length == 0)
-                throw new AgentException("Не указана модель. Откройте настройки чата и введите имя модели, например gpt-4.1 или deepseek-chat.");
+                throw new AgentException("Не указана модель. Выберите модель в шапке чата или в настройках, например gpt-4.1 или deepseek-chat.");
+
+            // Расширения (внешние серверы MCP) подключаются при старте. Недоступный сервер чат не останавливает: он сообщает о нём заметкой.
+            if (_tools is IToolSession session)
+                await session.InitializeAsync(cancellation).ConfigureAwait(false);
             _started = true;
-            return Task.CompletedTask;
         }
 
         public void Cancel()
@@ -74,7 +78,27 @@ namespace PilotIntelligentChat.Core.Agent
 
         public string Diagnostics() => "";
 
-        public void Dispose() => Stop();
+        public JArray ExportHistory()
+        {
+            lock (_gate)
+                return new JArray(_history.Select(m => m.DeepClone()));
+        }
+
+        public void RestoreHistory(JArray history)
+        {
+            lock (_gate)
+            {
+                _history.Clear();
+                foreach (var message in (history ?? new JArray()).OfType<JObject>())
+                    _history.Add((JObject)message.DeepClone());
+            }
+        }
+
+        public void Dispose()
+        {
+            Stop();
+            (_tools as IToolSession)?.Dispose();
+        }
 
         public async Task<string> PromptAsync(string text, CancellationToken cancellation)
         {
@@ -170,6 +194,13 @@ namespace PilotIntelligentChat.Core.Agent
             {
                 _sink.ToolActivity(id, title, "failed");
                 return "Ошибка: аргументы инструмента не являются корректным JSON. Повтори вызов с правильными аргументами.";
+            }
+
+            var described = (_tools as IToolDescriber)?.Describe(call.Name, arguments);
+            if (!string.IsNullOrWhiteSpace(described))
+            {
+                title = described.Length > 160 ? described.Substring(0, 160) + "…" : described;
+                _sink.ToolActivity(id, title, "in_progress");
             }
 
             McpToolResult result;

@@ -104,7 +104,9 @@ namespace PilotIntelligentChat.Core.Tests
             using (var dir = new TempDirectory())
             {
                 var path = Path.Combine(dir.Path, "settings.json");
-                new ChatSettingsStore(path, new ReversingProtector()).Save(new ChatSettings { BuiltIn = new BuiltInAgentSettings { ApiKey = "secret-key" } });
+                var toSave = new ChatSettings();
+                toSave.BuiltIn.ApiKey = "secret-key";
+                new ChatSettingsStore(path, new ReversingProtector()).Save(toSave);
 
                 var loaded = new ChatSettingsStore(path, new ThrowingProtector()).Load();
 

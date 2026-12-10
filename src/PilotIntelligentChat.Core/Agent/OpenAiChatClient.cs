@@ -63,6 +63,86 @@ namespace PilotIntelligentChat.Core.Agent
             return uri;
         }
 
+        /// <summary>Адрес списка моделей: рядом с chat/completions, то есть {база}/models.</summary>
+        public static Uri ModelsEndpointOf(string baseUrl)
+        {
+            var chat = EndpointOf(baseUrl).ToString();
+            return new Uri(chat.Substring(0, chat.Length - "/chat/completions".Length) + "/models");
+        }
+
+        private void ApplyAuthentication(HttpRequestMessage request)
+        {
+            if (!string.IsNullOrEmpty(_settings.ApiKey))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _settings.ApiKey);
+            foreach (var header in _settings.Headers ?? new List<EnvVarSetting>())
+            {
+                if (!string.IsNullOrWhiteSpace(header?.Name) && header.Value != null)
+                    request.Headers.TryAddWithoutValidation(header.Name.Trim(), header.Value);
+            }
+        }
+
+        /// <summary>
+        /// Список моделей провайдера (GET {база}/models). Не у всех провайдеров он есть: тогда бросает <see cref="AgentException"/>,
+        /// а пользователь вводит имя модели вручную. Понимает ответ OpenAI ({"data":[{"id":..}]}), массив и Ollama ({"models":[{"name":..}]}).
+        /// </summary>
+        public async Task<List<string>> ListModelsAsync(CancellationToken cancellation)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, ModelsEndpointOf(_settings.BaseUrl));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            ApplyAuthentication(request);
+
+            var timeout = TimeSpan.FromSeconds(Math.Max(5, Math.Min(_settings.TimeoutSeconds, 60)));
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
+            {
+                limit.CancelAfter(timeout);
+                HttpResponseMessage response;
+                try
+                {
+                    response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, limit.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+                {
+                    throw new AgentException("Провайдер не ответил за " + (int)timeout.TotalSeconds + " с. Проверьте адрес, сеть и прокси.");
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw new AgentException("Не удалось подключиться к API модели: " + Describe(ex) + " Проверьте адрес, сеть и прокси.", false, ex);
+                }
+
+                using (response)
+                {
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        var error = await ErrorOfAsync(response).ConfigureAwait(false);
+                        throw new AgentException("Список моделей получить не удалось. " + error.Message);
+                    }
+                    var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    try
+                    {
+                        return ParseModels(JToken.Parse(text));
+                    }
+                    catch (JsonException)
+                    {
+                        throw new AgentException("Провайдер вернул список моделей в неизвестном формате. Введите имя модели вручную.");
+                    }
+                }
+            }
+        }
+
+        public static List<string> ParseModels(JToken json)
+        {
+            JArray items = json as JArray ?? (json as JObject)?["data"] as JArray ?? (json as JObject)?["models"] as JArray;
+            if (items == null)
+                return new List<string>();
+            return items
+                .Select(i => i.Type == JTokenType.String ? (string)i : (string)i["id"] ?? (string)i["name"] ?? (string)i["model"])
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
         public async Task<ModelResponse> CompleteAsync(string model, IReadOnlyList<JObject> messages, IReadOnlyList<JObject> tools,
             Action<string> onText, Action<string> onReasoning, CancellationToken cancellation)
         {
@@ -83,13 +163,7 @@ namespace PilotIntelligentChat.Core.Agent
             };
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            if (!string.IsNullOrEmpty(_settings.ApiKey))
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _settings.ApiKey);
-            foreach (var header in _settings.Headers ?? new List<EnvVarSetting>())
-            {
-                if (!string.IsNullOrWhiteSpace(header?.Name) && header.Value != null)
-                    request.Headers.TryAddWithoutValidation(header.Name.Trim(), header.Value);
-            }
+            ApplyAuthentication(request);
 
             var timeout = TimeSpan.FromSeconds(Math.Max(5, _settings.TimeoutSeconds));
             using (var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellation))

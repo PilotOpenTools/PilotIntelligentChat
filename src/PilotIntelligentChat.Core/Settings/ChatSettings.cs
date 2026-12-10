@@ -30,9 +30,19 @@ namespace PilotIntelligentChat.Core.Settings
         public bool Secret { get; set; }
     }
 
-    /// <summary>Подключение встроенного агента к модели по OpenAI-совместимому API (chat/completions).</summary>
+    /// <summary>
+    /// Провайдер модели для встроенного агента: адрес OpenAI-совместимого API (chat/completions), ключ, заголовки и кэш списка моделей.
+    /// В настройках их может быть несколько; активный выбирается в шапке чата.
+    /// </summary>
     public sealed class BuiltInAgentSettings
     {
+        public const string DefaultId = "default";
+
+        /// <summary>Стабильный идентификатор: по нему настройки и шапка чата находят провайдера.</summary>
+        public string Id { get; set; } = DefaultId;
+
+        public string Name { get; set; } = "Провайдер";
+
         /// <summary>Адрес API без /chat/completions, например https://api.openai.com/v1 или http://localhost:11434/v1.</summary>
         public string BaseUrl { get; set; }
 
@@ -41,6 +51,12 @@ namespace PilotIntelligentChat.Core.Settings
 
         /// <summary>Дополнительные заголовки запроса (api-key для Azure OpenAI, заголовки шлюза компании).</summary>
         public List<EnvVarSetting> Headers { get; set; } = new List<EnvVarSetting>();
+
+        /// <summary>Модель, выбранная у этого провайдера в последний раз.</summary>
+        public string LastModel { get; set; }
+
+        /// <summary>Список моделей, полученный у провайдера (GET /models). Кэш для выпадающего списка: пустой список допустим, имя модели можно ввести вручную.</summary>
+        public List<string> Models { get; set; } = new List<string>();
 
         /// <summary>Ожидание ответа: до заголовков ответа и между фрагментами потока.</summary>
         public int TimeoutSeconds { get; set; } = 120;
@@ -54,12 +70,120 @@ namespace PilotIntelligentChat.Core.Settings
         public double? Temperature { get; set; }
     }
 
+    /// <summary>Папка, к которой агент получает доступ по файловым инструментам.</summary>
+    public sealed class FolderGrant
+    {
+        public string Path { get; set; }
+
+        /// <summary>Разрешено ли менять файлы. Каждая запись всё равно подтверждается карточкой и требует режима записи.</summary>
+        public bool Write { get; set; }
+    }
+
+    /// <summary>Доступ агента к файлам компьютера. По умолчанию выключен: агент видит только Pilot.</summary>
+    public sealed class FileAccessSettings
+    {
+        public bool Enabled { get; set; }
+
+        public List<FolderGrant> Folders { get; set; } = new List<FolderGrant>();
+
+        /// <summary>Сколько килобайт файла агент получает за одно чтение.</summary>
+        public int MaxReadKb { get; set; } = 256;
+    }
+
+    /// <summary>Доступ агента к сети (инструмент web_fetch). По умолчанию выключен.</summary>
+    public sealed class WebAccessSettings
+    {
+        public bool Enabled { get; set; }
+
+        /// <summary>Узлы, к которым агент ходит без вопроса: имена через запятую или перевод строки. Остальные подтверждаются карточкой.</summary>
+        public string AllowedHosts { get; set; }
+    }
+
+    /// <summary>Режимы подтверждения вызовов инструментов внешнего сервера MCP.</summary>
+    public static class McpConfirm
+    {
+        /// <summary>Спрашивать перед каждым вызовом.</summary>
+        public const string Ask = "ask";
+
+        /// <summary>Без вопроса только инструменты, которые сервер сам пометил как «только чтение».</summary>
+        public const string ReadOnlyAuto = "readonly";
+
+        /// <summary>Не спрашивать никогда (для доверенных серверов).</summary>
+        public const string Never = "never";
+    }
+
+    /// <summary>
+    /// Внешний сервер MCP: расширение набора инструментов агента. Сервер по сети (Url) или локальная программа (Command, только если
+    /// пользователь отдельно разрешил запуск локальных серверов).
+    /// </summary>
+    public sealed class McpServerSetting
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N").Substring(0, 8);
+
+        /// <summary>Короткое имя: префикс имён инструментов (имя_инструмент), только латиница, цифры, «_» и «-».</summary>
+        public string Name { get; set; }
+
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>Адрес MCP по HTTP (Streamable HTTP). Если пуст, используется <see cref="Command"/>.</summary>
+        public string Url { get; set; }
+
+        public List<EnvVarSetting> Headers { get; set; } = new List<EnvVarSetting>();
+
+        /// <summary>Локальная программа сервера MCP (stdio). Запускается только при включённой настройке <see cref="ChatSettings.AllowLocalMcpServers"/>.</summary>
+        public string Command { get; set; }
+
+        public string Arguments { get; set; }
+
+        public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
+
+        public string Confirm { get; set; } = McpConfirm.Ask;
+    }
+
     /// <summary>Настройки чата пользователя Windows. Хранятся вне базы Pilot, в %LocalAppData%\PilotIntelligentChat.</summary>
     public sealed class ChatSettings
     {
         public string EngineId { get; set; } = EngineIds.BuiltIn;
 
-        public BuiltInAgentSettings BuiltIn { get; set; } = new BuiltInAgentSettings();
+        /// <summary>Провайдеры моделей встроенного агента. Список заполняется при первом обращении к <see cref="BuiltIn"/>.</summary>
+        public List<BuiltInAgentSettings> Providers { get; set; } = new List<BuiltInAgentSettings>();
+
+        public string ActiveProviderId { get; set; } = BuiltInAgentSettings.DefaultId;
+
+        /// <summary>Активный провайдер. Если список пуст, создаётся пустой провайдер по умолчанию.</summary>
+        [JsonIgnore]
+        public BuiltInAgentSettings BuiltIn
+        {
+            get
+            {
+                if (Providers == null)
+                    Providers = new List<BuiltInAgentSettings>();
+                if (Providers.Count == 0)
+                    Providers.Add(new BuiltInAgentSettings());
+                return Providers.FirstOrDefault(p => p.Id == ActiveProviderId) ?? Providers[0];
+            }
+        }
+
+        /// <summary>Доступ агента к файлам компьютера.</summary>
+        public FileAccessSettings Files { get; set; } = new FileAccessSettings();
+
+        /// <summary>Доступ агента к сети.</summary>
+        public WebAccessSettings Web { get; set; } = new WebAccessSettings();
+
+        /// <summary>Внешние серверы MCP: расширения набора инструментов.</summary>
+        public List<McpServerSetting> McpServers { get; set; } = new List<McpServerSetting>();
+
+        /// <summary>
+        /// Разрешить запуск локальных серверов MCP (дочерние процессы клиента). Выключено по умолчанию: во многих компаниях
+        /// запуск неутверждённых программ запрещён. Серверы по сети (Url) от этой настройки не зависят.
+        /// </summary>
+        public bool AllowLocalMcpServers { get; set; }
+
+        /// <summary>Хранить историю чатов на диске (зашифрованно, в профиле пользователя).</summary>
+        public bool SaveHistory { get; set; } = true;
+
+        /// <summary>Сколько чатов хранить. Старые удаляются.</summary>
+        public int HistoryMaxChats { get; set; } = 200;
 
         /// <summary>Путь к исполняемому файлу движка. Пусто: искать в PATH и привычных местах.</summary>
         public string ExecutablePath { get; set; }
@@ -144,12 +268,8 @@ namespace PilotIntelligentChat.Core.Settings
             try
             {
                 var settings = JsonConvert.DeserializeObject<ChatSettings>(File.ReadAllText(_path)) ?? new ChatSettings();
-                settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
-                settings.BuiltIn = settings.BuiltIn ?? new BuiltInAgentSettings();
-                settings.BuiltIn.Headers = settings.BuiltIn.Headers ?? new List<EnvVarSetting>();
-                foreach (var item in settings.Environment.Concat(settings.BuiltIn.Headers).Where(e => e.Secret && e.Value != null))
-                    item.Value = Reveal(item.Value);
-                settings.BuiltIn.ApiKey = Reveal(settings.BuiltIn.ApiKey);
+                Normalize(settings);
+                TransformSecrets(settings, Reveal);
                 return settings;
             }
             catch (Exception ex) when (ex is JsonException || ex is IOException)
@@ -169,9 +289,8 @@ namespace PilotIntelligentChat.Core.Settings
         public void Save(ChatSettings settings)
         {
             var copy = settings.Clone();
-            foreach (var item in copy.Environment.Concat(copy.BuiltIn.Headers).Where(e => e.Secret && !string.IsNullOrEmpty(e.Value)))
-                item.Value = Conceal(item.Value);
-            copy.BuiltIn.ApiKey = Conceal(copy.BuiltIn.ApiKey);
+            Normalize(copy);
+            TransformSecrets(copy, value => string.IsNullOrEmpty(value) ? value : Conceal(value));
 
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path));
             var temp = _path + ".tmp";
@@ -181,6 +300,42 @@ namespace PilotIntelligentChat.Core.Settings
             else
                 File.Move(temp, _path);
         }
+
+        /// <summary>Приводит списки к рабочему виду после чтения: отсутствующие в файле поля не должны оставаться null.</summary>
+        private static void Normalize(ChatSettings settings)
+        {
+            settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
+            settings.Providers = settings.Providers ?? new List<BuiltInAgentSettings>();
+            settings.McpServers = settings.McpServers ?? new List<McpServerSetting>();
+            settings.Files = settings.Files ?? new FileAccessSettings();
+            settings.Files.Folders = settings.Files.Folders ?? new List<FolderGrant>();
+            settings.Web = settings.Web ?? new WebAccessSettings();
+            foreach (var provider in settings.Providers)
+            {
+                provider.Headers = provider.Headers ?? new List<EnvVarSetting>();
+                provider.Models = provider.Models ?? new List<string>();
+            }
+            foreach (var server in settings.McpServers)
+            {
+                server.Headers = server.Headers ?? new List<EnvVarSetting>();
+                server.Environment = server.Environment ?? new List<EnvVarSetting>();
+            }
+            _ = settings.BuiltIn; // гарантирует хотя бы одного провайдера
+        }
+
+        /// <summary>Применяет преобразование ко всем секретам: ключам провайдеров и значениям, помеченным секретными.</summary>
+        private static void TransformSecrets(ChatSettings settings, Func<string, string> transform)
+        {
+            foreach (var item in AllSecretItems(settings).Where(e => e.Secret && e.Value != null))
+                item.Value = transform(item.Value);
+            foreach (var provider in settings.Providers)
+                provider.ApiKey = transform(provider.ApiKey);
+        }
+
+        private static IEnumerable<EnvVarSetting> AllSecretItems(ChatSettings settings) =>
+            settings.Environment
+                .Concat(settings.Providers.SelectMany(p => p.Headers))
+                .Concat(settings.McpServers.SelectMany(m => m.Headers.Concat(m.Environment)));
 
         private string Conceal(string value) => string.IsNullOrEmpty(value) ? value : SecretPrefix + _protector.Protect(value);
 
