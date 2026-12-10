@@ -40,7 +40,7 @@ CI (`.github/workflows/ci.yml`) на Windows собирает решение с 
 Новые возможности (после пункта 6):
 
 8. История: задать вопрос, нажать «Новый чат», открыть прежний чат из списка слева, продолжить беседу; переименовать и удалить чат; закрыть и снова открыть вкладку (список на месте).
-9. Провайдеры и модели: в настройках добавить второго провайдера, получить список моделей, выбрать модель в шапке чата, убедиться, что подпись и ответ идут от выбранной.
+9. Провайдеры и модели: в настройках добавить второго провайдера, получить список моделей, выбрать модель в окне под полем ввода, убедиться, что подпись и ответ идут от выбранной.
 10. Файлы: разрешить тестовую папку (чтение), попросить прочитать и найти текст; попросить выйти за её пределы через `..` (должен быть отказ); разрешить запись, в режиме записи создать файл (карточка с содержимым, «Отклонить», затем «Подтвердить»).
 11. Сеть: включить, попросить прочитать страницу на новом узле (карточка с узлом), затем на узле из списка «без вопроса».
 12. Расширения: подключить тестовый сервер MCP по HTTP (или локальный при включённой галочке), вызвать его инструмент, убедиться, что при отказе сервера чат продолжает работать.
@@ -59,13 +59,13 @@ CI (`.github/workflows/ci.yml`) на Windows собирает решение с 
 |---|---|
 | `PilotChatOpen` | Пункт «Чат с ИИ» в главном меню |
 | `PilotChatInput`, `PilotChatSend`, `PilotChatStop` | Поле ввода, «Отправить», «Остановить» |
-| `PilotChatNew`, `PilotChatSettings`, `PilotChatMode` | «Новый чат», «Настройки», переключатель режима |
+| `PilotChatNew`, `PilotChatSettings`, `PilotChatModeRead`, `PilotChatModeWrite` | «Новый чат», «Настройки», переключатель режима («Чтение» и «Запись») |
 | `PilotChatTranscript`, `PilotChatStatus` | История беседы, строка состояния |
 | `PilotChatAssistant`, `PilotChatUser`, `PilotChatError` | Сообщения ассистента, пользователя и об ошибке |
 | `PilotChatApprove`, `PilotChatReject` | Кнопки карточки подтверждения записи |
 | `PilotChatPermission0`, `PilotChatPermission1`, … | Варианты ответа на запрос разрешения движка |
 | `PilotChatSidebar`, `PilotChatList` | Панель списка чатов и сам список |
-| `PilotChatProvider`, `PilotChatModel`, `PilotChatRefreshModels`, `PilotChatCopy` | Провайдер и модель в шапке, обновление списка моделей, «Копировать ответ» |
+| `PilotChatModel` (окно выбора: `PilotChatModelSearch`, `PilotChatModelItem`), `PilotChatCopy` | Модель и провайдер под полем ввода, «Копировать ответ» |
 | `PilotChatSettingsTabs`, `PilotChatSettingsEngine`, `…Provider`, `…ProviderName`, `…AddProvider`, `…RemoveProvider`, `…BaseUrl`, `…ApiKey`, `…Model`, `…FetchModels`, `…Test` | Окно настроек: вкладки, агент, вкладка «Модель» (`PilotChatSettings` + суффикс) |
 | `…FilesEnabled`, `…Folders`, `…MaxReadKb`, `…WebEnabled`, `…WebHosts` | Вкладка «Доступ» |
 | `…McpServers`, `…AddServer`, `…RemoveServer`, `…ServerName`, `…ServerUrl`, `…ServerCommand`, `…AllowLocalMcp` | Вкладка «Расширения» |
