@@ -229,6 +229,18 @@ namespace PilotIntelligentChat.Plugin.Ui
             // Скрытый элемент закрывает и открытую подсказку списка: иначе она зависает над беседой.
             if (_sidebar != null)
                 _sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            // Подсказка, открытая над списком, сама не закрывается при скрытии (курсор не двигался): закрываем явно.
+            if (!show)
+                CloseListToolTips();
+        }
+
+        private void CloseListToolTips()
+        {
+            foreach (var entry in _chatList.Items)
+            {
+                if (entry is ListBoxItem item && item.ToolTip is ToolTip tip && tip.IsOpen)
+                    tip.IsOpen = false;
+            }
         }
 
         private void RefreshList()
@@ -282,7 +294,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             content.Children.Add(title);
             content.Children.Add(sub);
 
-            var item = new ListBoxItem { Content = content, Tag = summary.Id, ToolTip = summary.Title };
+            var item = new ListBoxItem { Content = content, Tag = summary.Id, ToolTip = new ToolTip { Content = summary.Title } };
             AutomationProperties.SetName(item, summary.Title); // иначе читалки экрана и автотесты видят имя типа ListBoxItem
             var menu = new ContextMenu();
             var rename = new MenuItem { Header = "Переименовать…" };

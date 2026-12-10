@@ -94,7 +94,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly ComboBox _serverConfirm = new ComboBox { ItemsSource = ConfirmModes, DisplayMemberPath = "Value", SelectedValuePath = "Key" };
         private readonly CheckBox _allowLocal = new CheckBox
         {
-            Content = "Разрешить запуск локальных серверов MCP (дочерние процессы клиента)",
+            Content = Wrapped("Разрешить запуск локальных серверов MCP (дочерние процессы клиента)"),
             Margin = new Thickness(0, 4, 0, 0),
         };
 
@@ -109,7 +109,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly TextBlock _externalModelHint = Note();
         private readonly CheckBox _askAgent = new CheckBox
         {
-            Content = "Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом инструмента (помимо карточки в Pilot)",
+            Content = Wrapped("Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом инструмента (помимо карточки в Pilot)"),
             Margin = new Thickness(0, 6, 0, 0),
         };
 
@@ -117,7 +117,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { "Только чтение", "Запись с подтверждением" } };
         private readonly TextBox _allowedDatabases = new TextBox();
         private readonly TextBox _instructions = Multiline(90);
-        private readonly CheckBox _saveHistory = new CheckBox { Content = "Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)" };
+        private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped("Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)") };
         private readonly TextBox _maxChats = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
 
         private CancellationTokenSource _network;
@@ -150,6 +150,8 @@ namespace PilotIntelligentChat.Plugin.Ui
             NameItems(_preset, "Name", typeof(ComboBoxItem));
             NameItems(_servers, "Name", typeof(ListBoxItem));
             NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
+            foreach (var box in new[] { _allowLocal, _askAgent, _saveHistory })
+                AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // имя флажка для UIA не зависит от вложенного текстового блока
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             _engine.SelectionChanged += (s, e) =>
             {
@@ -1004,6 +1006,9 @@ namespace PilotIntelligentChat.Plugin.Ui
             Foreground = SystemColors.GrayTextBrush,
             Margin = new Thickness(0, 4, 0, 4),
         };
+
+        // Длинная подпись флажка переносится на вторую строку, а не обрезается краем окна.
+        private static TextBlock Wrapped(string text) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
 
         private static TextBlock Note() => new TextBlock
         {
