@@ -16,6 +16,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly StringBuilder _thoughts = new StringBuilder();
         private readonly Expander _thoughtsExpander;
         private readonly TextBlock _thoughtsText;
+        private readonly Button _copy;
         private bool _renderScheduled;
 
         public AssistantMessage()
@@ -42,8 +43,35 @@ namespace PilotIntelligentChat.Plugin.Ui
                 FontSize = 12,
                 Margin = new Thickness(0, 0, 0, 4),
             };
+            _body.IsDocumentEnabled = true; // нужно, чтобы работали кнопки «Копировать» в блоках кода
+
+            _copy = new Button
+            {
+                Content = "Копировать ответ",
+                FontSize = 11,
+                Padding = new Thickness(8, 1, 8, 1),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 2, 0, 0),
+                Visibility = Visibility.Collapsed,
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            AutomationProperties.SetAutomationId(_copy, UiIds.CopyAnswer);
+            _copy.Click += (s, e) =>
+            {
+                if (Clipboard2.TrySetText(_text.ToString()))
+                    _copy.Content = "Скопировано";
+            };
+
             Children.Add(_thoughtsExpander);
             Children.Add(_body);
+            Children.Add(_copy);
+        }
+
+        /// <summary>Ответ закончен: появляется кнопка копирования всего ответа.</summary>
+        public void Complete()
+        {
+            if (_text.Length > 0)
+                _copy.Visibility = Visibility.Visible;
         }
 
         public string Text => _text.ToString();
@@ -72,6 +100,23 @@ namespace PilotIntelligentChat.Plugin.Ui
                 _renderScheduled = false;
                 _body.Document = FlowRenderer.Render(_text.ToString());
             }), DispatcherPriority.Background);
+        }
+    }
+
+    /// <summary>Буфер обмена Windows бывает занят другой программой: тогда копирование тихо не выполняется, а не роняет окно.</summary>
+    internal static class Clipboard2
+    {
+        public static bool TrySetText(string text)
+        {
+            try
+            {
+                Clipboard.SetText(text ?? "");
+                return true;
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                return false;
+            }
         }
     }
 

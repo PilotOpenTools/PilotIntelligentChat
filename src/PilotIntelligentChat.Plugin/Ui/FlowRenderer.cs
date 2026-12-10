@@ -16,10 +16,60 @@ namespace PilotIntelligentChat.Plugin.Ui
         {
             var document = new FlowDocument { PagePadding = new Thickness(0), LineHeight = double.NaN };
             foreach (var block in MarkdownLite.Parse(markdown))
-                document.Blocks.Add(ToParagraph(block));
+            {
+                if (block.Kind == MdBlockKind.Preformatted)
+                    document.Blocks.Add(CodeBlock(block.Text ?? ""));
+                else
+                    document.Blocks.Add(ToParagraph(block));
+            }
             if (document.Blocks.Count == 0)
                 document.Blocks.Add(new Paragraph());
             return document;
+        }
+
+        /// <summary>Блок кода или таблицы: моноширинный текст с кнопкой «Копировать» (нужен RichTextBox с IsDocumentEnabled).</summary>
+        private static BlockUIContainer CodeBlock(string text)
+        {
+            var box = new System.Windows.Controls.TextBox
+            {
+                Text = text,
+                IsReadOnly = true,
+                FontFamily = Mono,
+                FontSize = 12,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                TextWrapping = TextWrapping.NoWrap,
+                HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
+                Padding = new Thickness(2, 0, 2, 2),
+            };
+            var copy = new System.Windows.Controls.Button
+            {
+                Content = "Копировать",
+                FontSize = 11,
+                Padding = new Thickness(8, 1, 8, 1),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 2, 2, 2),
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            copy.Click += (s, e) =>
+            {
+                if (Clipboard2.TrySetText(text))
+                {
+                    copy.Content = "Скопировано";
+                }
+            };
+            var panel = new System.Windows.Controls.DockPanel();
+            System.Windows.Controls.DockPanel.SetDock(copy, System.Windows.Controls.Dock.Top);
+            panel.Children.Add(copy);
+            panel.Children.Add(box);
+            return new BlockUIContainer(new System.Windows.Controls.Border
+            {
+                Background = CodeBackground,
+                CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(0, 0, 0, 6),
+                Child = panel,
+            });
         }
 
         private static Paragraph ToParagraph(MdBlock block)

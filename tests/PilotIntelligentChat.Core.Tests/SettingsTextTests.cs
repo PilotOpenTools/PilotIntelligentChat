@@ -62,6 +62,47 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal("api-key: ********\nX-Gateway: ********", SettingsText.FormatHeaders(parsed));
         }
 
+        [Fact]
+        public void Folders_round_trip_with_write_flag()
+        {
+            var folders = new List<FolderGrant>
+            {
+                new FolderGrant { Path = @"C:\Docs", Write = false },
+                new FolderGrant { Path = @"D:\Work Space\Reports", Write = true },
+            };
+
+            var text = SettingsText.FormatFolders(folders);
+            var parsed = SettingsText.ParseFolders(text);
+
+            Assert.Equal("C:\\Docs\nD:\\Work Space\\Reports ; запись", text);
+            Assert.Equal(2, parsed.Count);
+            Assert.Equal(@"C:\Docs", parsed[0].Path);
+            Assert.False(parsed[0].Write);
+            Assert.Equal(@"D:\Work Space\Reports", parsed[1].Path);
+            Assert.True(parsed[1].Write);
+        }
+
+        [Theory]
+        [InlineData("C:\\a ; write", true)]
+        [InlineData("C:\\a ; RW", true)]
+        [InlineData("C:\\a ; чтение", false)]
+        [InlineData("\"C:\\a b\"", false)]
+        public void Folder_lines_accept_flags_and_quotes(string line, bool write)
+        {
+            var parsed = SettingsText.ParseFolders(line);
+
+            var only = Assert.Single(parsed);
+            Assert.Equal(write, only.Write);
+            Assert.DoesNotContain(";", only.Path);
+            Assert.DoesNotContain("\"", only.Path);
+        }
+
+        [Fact]
+        public void Blank_and_comment_folder_lines_are_skipped()
+        {
+            Assert.Empty(SettingsText.ParseFolders("\n  \n# заметка\n"));
+        }
+
         [Theory]
         [InlineData("OPENAI_API_KEY", true)]
         [InlineData("github_token", true)]

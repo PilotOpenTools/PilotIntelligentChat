@@ -26,6 +26,7 @@ namespace PilotIntelligentChat.Core.Tools
         private const int DefaultChars = 20000;
         private const int MaxChars = 60000;
         private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
 
         private readonly HttpClient _http;
         private readonly IConfirmationService _confirmations;
@@ -72,6 +73,10 @@ namespace PilotIntelligentChat.Core.Tools
             {
                 return McpToolResult.Error(ex.Message);
             }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+            {
+                return McpToolResult.Error("Узел не ответил за " + (int)RequestTimeout.TotalSeconds + " с.");
+            }
         }
 
         private async Task<McpToolResult> FetchAsync(string address, int maxChars, CancellationToken ct)
@@ -81,49 +86,50 @@ namespace PilotIntelligentChat.Core.Tools
             {
                 await EnsureHostAllowedAsync(uri, ct).ConfigureAwait(false);
 
-                HttpResponseMessage response;
-                try
+                // Таймаут относится только к сети: ожидание карточки подтверждения (выше) в него не входит.
+                using (var net = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
-                    var request = new HttpRequestMessage(HttpMethod.Get, uri);
-                    request.Headers.UserAgent.ParseAdd("PilotIntelligentChat/0.1");
-                    request.Headers.Accept.ParseAdd("text/html, application/json, text/plain, */*;q=0.5");
-                    response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                }
-                catch (HttpRequestException ex)
-                {
-                    throw new ToolFailure("Не удалось подключиться к " + uri.Host + ": " + ex.Message);
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    throw new ToolFailure("Узел " + uri.Host + " не ответил вовремя.");
-                }
-
-                using (response)
-                {
-                    var code = (int)response.StatusCode;
-                    if (code >= 300 && code < 400 && response.Headers.Location != null)
+                    net.CancelAfter(RequestTimeout);
+                    HttpResponseMessage response;
+                    try
                     {
-                        uri = response.Headers.Location.IsAbsoluteUri ? response.Headers.Location : new Uri(uri, response.Headers.Location);
-                        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-                            throw new ToolFailure("Перенаправление на неподдерживаемый адрес: " + uri);
-                        continue;
+                        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                        request.Headers.UserAgent.ParseAdd("PilotIntelligentChat/0.1");
+                        request.Headers.Accept.ParseAdd("text/html, application/json, text/plain, */*;q=0.5");
+                        response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, net.Token).ConfigureAwait(false);
                     }
-                    if (!response.IsSuccessStatusCode)
-                        throw new ToolFailure("Узел ответил " + code + " " + response.ReasonPhrase + ": " + uri);
+                    catch (HttpRequestException ex)
+                    {
+                        throw new ToolFailure("Не удалось подключиться к " + uri.Host + ": " + ex.Message);
+                    }
 
-                    var type = response.Content.Headers.ContentType?.MediaType ?? "";
-                    if (!IsText(type))
-                        throw new ToolFailure("Тип содержимого не поддерживается (" + (type.Length == 0 ? "не указан" : type) + "): инструмент читает только текст, HTML и JSON.");
+                    using (response)
+                    {
+                        var code = (int)response.StatusCode;
+                        if (code >= 300 && code < 400 && response.Headers.Location != null)
+                        {
+                            uri = response.Headers.Location.IsAbsoluteUri ? response.Headers.Location : new Uri(uri, response.Headers.Location);
+                            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                                throw new ToolFailure("Перенаправление на неподдерживаемый адрес: " + uri);
+                            continue;
+                        }
+                        if (!response.IsSuccessStatusCode)
+                            throw new ToolFailure("Узел ответил " + code + " " + response.ReasonPhrase + ": " + uri);
 
-                    var body = await ReadLimitedAsync(response, ct).ConfigureAwait(false);
-                    var isHtml = type.IndexOf("html", StringComparison.OrdinalIgnoreCase) >= 0;
-                    var title = isHtml ? HtmlText.TitleOf(body.Text) : null;
-                    var text = isHtml ? HtmlText.Convert(body.Text) : body.Text;
-                    var truncated = body.Truncated || text.Length > maxChars;
-                    if (text.Length > maxChars)
-                        text = text.Substring(0, maxChars);
-                    _log?.Invoke("web-fetch", new { host = uri.Host, status = code, chars = text.Length });
-                    return McpToolResult.Ok(new { url = uri.ToString(), contentType = type, title, truncated, text });
+                        var type = response.Content.Headers.ContentType?.MediaType ?? "";
+                        if (!IsText(type))
+                            throw new ToolFailure("Тип содержимого не поддерживается (" + (type.Length == 0 ? "не указан" : type) + "): инструмент читает только текст, HTML и JSON.");
+
+                        var body = await ReadLimitedAsync(response, net.Token).ConfigureAwait(false);
+                        var isHtml = type.IndexOf("html", StringComparison.OrdinalIgnoreCase) >= 0;
+                        var title = isHtml ? HtmlText.TitleOf(body.Text) : null;
+                        var text = isHtml ? HtmlText.Convert(body.Text) : body.Text;
+                        var truncated = body.Truncated || text.Length > maxChars;
+                        if (text.Length > maxChars)
+                            text = text.Substring(0, maxChars);
+                        _log?.Invoke("web-fetch", new { host = uri.Host, status = code, chars = text.Length });
+                        return McpToolResult.Ok(new { url = uri.ToString(), contentType = type, title, truncated, text });
+                    }
                 }
             }
             throw new ToolFailure("Слишком много перенаправлений (больше " + MaxRedirects + ").");

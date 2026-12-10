@@ -12,6 +12,9 @@ using Ascon.Pilot.SDK;
 using PilotIntelligentChat.Core.Acp;
 using PilotIntelligentChat.Core.Agent;
 using PilotIntelligentChat.Core.Chat;
+using PilotIntelligentChat.Core.Extensions;
+using PilotIntelligentChat.Core.History;
+using PilotIntelligentChat.Core.Tools;
 using PilotIntelligentChat.Core.Mcp;
 using PilotIntelligentChat.Core.Pilot;
 using PilotIntelligentChat.Core.Settings;
@@ -35,6 +38,8 @@ namespace PilotIntelligentChat.Plugin.Hosting
         private readonly ITabServiceProvider _tabs;
         private readonly object _gate = new object();
         private HttpClient _http;
+        private HttpClient _httpNoRedirect;
+        private IChatHistory _history;
         private PipeHost _pipe;
         private ChatView _view;
 
@@ -100,6 +105,27 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public bool DatabaseAllowed => Settings.IsDatabaseAllowed(Database);
 
+        /// <summary>История чатов по текущим настройкам: пустая, если пользователь её отключил.</summary>
+        public IChatHistory History
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_history == null)
+                    {
+                        _history = Settings.SaveHistory
+                            ? (IChatHistory)new ChatHistoryStore(Paths.Chats, new DpapiProtector(), Settings.HistoryMaxChats, Log.Write)
+                            : new NullChatHistory();
+                    }
+                    return _history;
+                }
+            }
+        }
+
+        /// <summary>Команды чата из папки commands. Читаются при каждом сообщении, чтобы новый файл работал без перезапуска.</summary>
+        public IReadOnlyList<SlashCommand> Commands() => SlashCommands.Load(Paths.Commands);
+
         // ---- окно чата ----
 
         /// <summary>Открывает вкладку чата. Если вкладка уже открыта, вторую не создаёт.</summary>
@@ -159,10 +185,21 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
             if (settings.EngineId == EngineIds.BuiltIn)
             {
-                Redactor.Add(settings.BuiltIn.ApiKey);
-                foreach (var header in settings.BuiltIn.Headers.Where(h => h.Secret))
-                    Redactor.Add(header.Value);
-                return new BuiltInAgentConnection(Http(), settings.BuiltIn, settings.ModelId, prompt, Tools, sink, Log.Write);
+                foreach (var provider in settings.Providers)
+                {
+                    Redactor.Add(provider.ApiKey);
+                    foreach (var header in provider.Headers.Where(h => h.Secret))
+                        Redactor.Add(header.Value);
+                }
+                foreach (var server in settings.McpServers)
+                {
+                    foreach (var item in server.Headers.Concat(server.Environment).Where(h => h.Secret))
+                        Redactor.Add(item.Value);
+                }
+                var tools = BuildBuiltInTools(settings, sink, out var capabilities);
+                capabilities.UserInstructions = InstructionFiles.Load(Paths.Instructions);
+                var builtInPrompt = ChatPrompts.System(settings.ExtraInstructions, capabilities);
+                return new BuiltInAgentConnection(Http(), settings.BuiltIn, settings.ModelId, builtInPrompt, tools, sink, Log.Write);
             }
 
             var bridge = ModulePaths.Bridge();
@@ -206,11 +243,77 @@ namespace PilotIntelligentChat.Plugin.Hosting
             }, sink, Log.Write);
         }
 
+        /// <summary>
+        /// Набор инструментов встроенного агента: Pilot всегда первым, затем файлы, сеть и расширения, если они включены.
+        /// Внешние движки получают только инструменты Pilot (через мост): свои файлы и сеть у них собственные.
+        /// </summary>
+        private IMcpToolProvider BuildBuiltInTools(ChatSettings settings, IChatSink sink, out PromptCapabilities capabilities)
+        {
+            capabilities = new PromptCapabilities();
+            var providers = new List<IMcpToolProvider> { Tools };
+            var owned = new List<IMcpToolProvider>();
+
+            if (settings.Files.Enabled)
+            {
+                var policy = new FolderPolicy(settings.Files.Folders, Paths.Protected);
+                if (policy.HasFolders)
+                {
+                    providers.Add(new FileTools(policy, Mode, this, settings.Files.MaxReadKb, Log.Write));
+                    capabilities.FileFolders = policy.Grants.Select(g => g.Path + (g.Write ? " (чтение и запись)" : " (чтение)")).ToList();
+                }
+            }
+
+            if (settings.Web.Enabled)
+            {
+                providers.Add(new WebTools(NoRedirectHttp(), this, settings.Web.AllowedHosts, Log.Write));
+                capabilities.Web = true;
+            }
+
+            var servers = settings.McpServers.Where(s => s.Enabled).ToList();
+            if (servers.Count > 0)
+            {
+                var extensions = new McpExtensions(servers, settings.AllowLocalMcpServers,
+                    McpExtensions.DefaultTransports(NoRedirectHttp, Paths.Workspace, Environment.GetEnvironmentVariable("PATH")),
+                    this, sink.Notice, Log.Write);
+                providers.Add(extensions);
+                owned.Add(extensions);
+                capabilities.Extensions = true;
+            }
+
+            return providers.Count == 1 ? (IMcpToolProvider)Tools : new CompositeToolProvider(providers, owned);
+        }
+
+        /// <summary>Список моделей провайдера (GET /models). Результат сохраняется в настройках как кэш для выпадающего списка.</summary>
+        public async Task<List<string>> RefreshModelsAsync(string providerId, CancellationToken cancellation)
+        {
+            var provider = Settings.Providers.FirstOrDefault(p => p.Id == providerId) ?? Settings.BuiltIn;
+            using (var http = HttpClients.Create(Log.Write))
+            {
+                var models = await new OpenAiChatClient(http, provider).ListModelsAsync(cancellation).ConfigureAwait(false);
+                var updated = Settings.Clone();
+                var target = updated.Providers.FirstOrDefault(p => p.Id == provider.Id);
+                if (target != null)
+                {
+                    target.Models = models;
+                    Store.Save(updated);
+                    Settings = updated;
+                }
+                return models;
+            }
+        }
+
         /// <summary>Общий HttpClient встроенного агента; пересоздаётся после смены настроек.</summary>
         private HttpClient Http()
         {
             lock (_gate)
                 return _http ?? (_http = HttpClients.Create(Log.Write));
+        }
+
+        /// <summary>Клиент без автоматических перенаправлений: сеть и расширения проверяют каждый переход сами.</summary>
+        private HttpClient NoRedirectHttp()
+        {
+            lock (_gate)
+                return _httpNoRedirect ?? (_httpNoRedirect = HttpClients.Create(Log.Write, followRedirects: false));
         }
 
         /// <summary>Клиент для проверки подключения в окне настроек: отдельный, чтобы не зависеть от состояния чата.</summary>
@@ -224,6 +327,9 @@ namespace PilotIntelligentChat.Plugin.Hosting
             {
                 _http?.Dispose();
                 _http = null;
+                _httpNoRedirect?.Dispose();
+                _httpNoRedirect = null;
+                _history = null;
             }
             Log.Write("settings-saved", new { engine = settings.EngineId, model = settings.ModelId, allowed = settings.AllowedDatabases });
             SettingsChanged?.Invoke(this, EventArgs.Empty);
@@ -248,6 +354,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             }
             _pipe?.Dispose();
             _http?.Dispose();
+            _httpNoRedirect?.Dispose();
         }
 
         private static void TryWriteStartupFailure(Exception ex)

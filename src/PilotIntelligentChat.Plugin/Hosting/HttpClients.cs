@@ -11,12 +11,13 @@ namespace PilotIntelligentChat.Plugin.Hosting
         /// HttpClient для запросов к модели. Прокси берётся из системных настроек Windows и использует учётные данные пользователя
         /// (корпоративные NTLM/Kerberos-прокси), без изменения прокси по умолчанию в процессе клиента.
         /// </summary>
-        public static HttpClient Create(Action<string, object> log)
+        public static HttpClient Create(Action<string, object> log, bool followRedirects = true)
         {
             EnsureTls12(log);
             var handler = new HttpClientHandler
             {
                 UseProxy = true,
+                AllowAutoRedirect = followRedirects,
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             };
             try

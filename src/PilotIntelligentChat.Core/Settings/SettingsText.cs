@@ -31,6 +31,39 @@ namespace PilotIntelligentChat.Core.Settings
         public static List<EnvVarSetting> ParseHeaders(string text, IEnumerable<EnvVarSetting> existing) =>
             Parse(text, existing, ':', autoSecret: false, forceSecret: true);
 
+        /// <summary>Папки доступа в виде строк: «путь» (только чтение) или «путь ; запись».</summary>
+        public static string FormatFolders(IEnumerable<FolderGrant> folders) =>
+            string.Join("\n", (folders ?? Enumerable.Empty<FolderGrant>()).Select(f => f.Path + (f.Write ? " ; запись" : "")));
+
+        public static List<FolderGrant> ParseFolders(string text)
+        {
+            var result = new List<FolderGrant>();
+            foreach (var raw in (text ?? "").Replace("\r\n", "\n").Split('\n'))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal))
+                    continue;
+                var write = false;
+                var at = line.LastIndexOf(';');
+                if (at > 0)
+                {
+                    var flag = line.Substring(at + 1).Trim().ToLowerInvariant();
+                    if (flag.StartsWith("запис", StringComparison.Ordinal) || flag == "write" || flag == "rw")
+                    {
+                        write = true;
+                        line = line.Substring(0, at).Trim();
+                    }
+                    else if (flag.StartsWith("чтен", StringComparison.Ordinal) || flag == "read" || flag == "ro")
+                    {
+                        line = line.Substring(0, at).Trim();
+                    }
+                }
+                if (line.Length > 0)
+                    result.Add(new FolderGrant { Path = line.Trim('"'), Write = write });
+            }
+            return result;
+        }
+
         private static List<EnvVarSetting> Parse(string text, IEnumerable<EnvVarSetting> existing, char separator, bool autoSecret, bool forceSecret = false)
         {
             var previous = (existing ?? Enumerable.Empty<EnvVarSetting>())
