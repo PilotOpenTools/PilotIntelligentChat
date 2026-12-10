@@ -982,9 +982,22 @@ namespace PilotIntelligentChat.Plugin.Ui
             if (Volatile.Read(ref _disposed) == 1)
                 return;
             if (_ui.CheckAccess())
-                action();
+                RunGuarded(action);
             else
-                _ui.BeginInvoke(action);
+                _ui.BeginInvoke(new Action(() => RunGuarded(action)));
+        }
+
+        /// <summary>Исключение в обработчике события чата не должно уходить в Dispatcher клиента: оно могло бы закрыть вкладку или уронить клиент. Записываем его в журнал.</summary>
+        private void RunGuarded(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                _host.Log.Write("ui-exception", new { type = ex.GetType().Name, ex.Message, stack = ex.StackTrace });
+            }
         }
 
         public void Dispose()

@@ -32,6 +32,10 @@ namespace PilotIntelligentChat.Core.Agent
 
         public List<ModelToolCall> ToolCalls { get; } = new List<ModelToolCall>();
         public string FinishReason { get; set; }
+
+        /// <summary>Расход токенов, если провайдер его прислал (поле usage). Нужен только для журнала.</summary>
+        public int? PromptTokens { get; set; }
+        public int? CompletionTokens { get; set; }
     }
 
     /// <summary>
@@ -163,6 +167,7 @@ namespace PilotIntelligentChat.Core.Agent
             };
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.ExpectContinue = false; // .NET Framework иначе шлёт Expect: 100-continue: лишний круг связи, а часть прокси отвечает 502
             ApplyAuthentication(request);
 
             var timeout = TimeSpan.FromSeconds(Math.Max(5, _settings.TimeoutSeconds));
@@ -244,6 +249,7 @@ namespace PilotIntelligentChat.Core.Agent
                     if (error != null && error.Type != JTokenType.Null)
                         throw new AgentException("Модель вернула ошибку: " + ((string)error["message"] ?? error.ToString(Formatting.None)));
 
+                    ReadUsage(chunk, result);
                     var choice = chunk["choices"]?.FirstOrDefault();
                     if (choice == null)
                         continue;
@@ -303,6 +309,14 @@ namespace PilotIntelligentChat.Core.Agent
             return result;
         }
 
+        private static void ReadUsage(JObject json, ModelResponse result)
+        {
+            if (!(json["usage"] is JObject usage))
+                return;
+            result.PromptTokens = (int?)usage["prompt_tokens"] ?? result.PromptTokens;
+            result.CompletionTokens = (int?)usage["completion_tokens"] ?? result.CompletionTokens;
+        }
+
         private static async Task<ModelResponse> ReadWholeAsync(Stream stream, Action<string> onText, Action<string> onReasoning)
         {
             string text;
@@ -326,6 +340,7 @@ namespace PilotIntelligentChat.Core.Agent
             var choice = json["choices"]?.FirstOrDefault();
             var message = choice?["message"];
             var result = new ModelResponse { FinishReason = (string)choice?["finish_reason"] };
+            ReadUsage(json, result);
             if (message == null)
                 throw new AgentException("В ответе модели нет сообщения: " + Truncate(text, ErrorBodyLimit));
 

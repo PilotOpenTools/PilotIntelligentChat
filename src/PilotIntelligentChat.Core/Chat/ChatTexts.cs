@@ -21,6 +21,7 @@ namespace PilotIntelligentChat.Core.Chat
             {
                 case "completed": return "готово";
                 case "failed": return "ошибка";
+                case "declined": return "отклонено";
                 case "pending": return "ожидает";
                 default: return "выполняется…";
             }

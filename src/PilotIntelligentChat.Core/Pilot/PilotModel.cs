@@ -29,6 +29,9 @@ namespace PilotIntelligentChat.Core.Pilot
         public string Name { get; set; }
         public string Type { get; set; }
 
+        /// <summary>Заголовок типа («Проект», «Папка проектов»): по нему понятно, что за объект, без лишнего запроса get_object.</summary>
+        public string TypeTitle { get; set; }
+
         /// <summary>Объект не существует или к нему нет доступа.</summary>
         public bool? Missing { get; set; }
     }

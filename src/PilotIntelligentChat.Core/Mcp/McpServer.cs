@@ -45,19 +45,26 @@ namespace PilotIntelligentChat.Core.Mcp
     /// <summary>Результат вызова инструмента: текст для модели и признак ошибки.</summary>
     public sealed class McpToolResult
     {
-        private McpToolResult(string text, bool isError)
+        private McpToolResult(string text, bool isError, bool isDeclined = false)
         {
             Text = text;
             IsError = isError;
+            IsDeclined = isDeclined;
         }
 
         public string Text { get; }
         public bool IsError { get; }
 
+        /// <summary>Пользователь не подтвердил действие (отклонил карточку или не ответил). Для модели это ошибка, в окне чата — нейтральная строка «отклонено», а не сбой.</summary>
+        public bool IsDeclined { get; }
+
         public static McpToolResult Ok(object payload) =>
             new McpToolResult(payload as string ?? ToolJson.Serialize(payload), false);
 
         public static McpToolResult Error(string message) => new McpToolResult(message, true);
+
+        /// <summary>Действие не выполнено, потому что пользователь его не подтвердил.</summary>
+        public static McpToolResult Refused(string message) => new McpToolResult(message, true, true);
 
         public JObject ToJson()
         {

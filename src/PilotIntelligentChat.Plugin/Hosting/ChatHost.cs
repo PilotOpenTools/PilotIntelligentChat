@@ -128,50 +128,65 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         // ---- окно чата ----
 
-        /// <summary>Открывает вкладку чата. Если вкладка уже открыта, вторую не создаёт.</summary>
-        public void OpenChat()
+        /// <summary>Открывает вкладку чата. Если вкладка уже открыта, вторую не создаёт, а делает открытую активной.</summary>
+        public void OpenChat() => Ui.Invoke(() => ShowTab());
+
+        /// <summary>Только в UI-потоке: показывает вкладку чата и возвращает её вид. Закрытую вкладку открывает с прежним видом (беседа сохраняется).</summary>
+        private ChatView ShowTab()
         {
-            Ui.Invoke(() =>
+            lock (_gate)
             {
-                lock (_gate)
+                if (_view != null && TabIsOpen())
                 {
-                    if (_view != null)
+                    try
                     {
-                        try
-                        {
-                            _tabs.OpenTabPage(Title, _view, true);
-                            return;
-                        }
-                        catch (InvalidOperationException)
-                        {
-                            // Элемент уже живёт в открытой вкладке: берём новый вид, прежний завершится.
-                            Log.Write("view-reopen-conflict", null);
-                            _view.Dispose();
-                            _view = null;
-                        }
+                        _tabs.ActivateTabPage(Title);
                     }
+                    catch (InvalidOperationException ex)
+                    {
+                        Log.Write("tab-activate-failed", new { ex.Message });
+                    }
+                    return _view;
+                }
+
+                if (_view == null)
+                    _view = new ChatView(this);
+                try
+                {
+                    _tabs.OpenTabPage(Title, _view, true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Элемент уже живёт в другом месте: берём новый вид, прежний завершится.
+                    Log.Write("view-reopen-conflict", null);
+                    _view.Dispose();
                     _view = new ChatView(this);
                     _tabs.OpenTabPage(Title, _view, true);
                 }
-            });
+                return _view;
+            }
+        }
+
+        /// <summary>Есть ли уже вкладка с таким названием. Если клиент не ответил, считаем, что вкладки нет.</summary>
+        private bool TabIsOpen()
+        {
+            try
+            {
+                var titles = _tabs.GetTabPageTitles();
+                return titles != null && titles.Any(t => string.Equals(t, Title, StringComparison.Ordinal));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is NullReferenceException)
+            {
+                Log.Write("tab-titles-failed", new { ex.Message });
+                return false;
+            }
         }
 
         // ---- подтверждение записи: карточка в окне чата, независимо от агента ----
 
         public async Task<ConfirmationDecision> RequestAsync(ConfirmationRequest request, TimeSpan timeout, CancellationToken cancellation)
         {
-            var view = await Ui.InvokeAsync(() =>
-            {
-                lock (_gate)
-                {
-                    if (_view == null)
-                    {
-                        _view = new ChatView(this);
-                        _tabs.OpenTabPage(Title, _view, true);
-                    }
-                    return _view;
-                }
-            }).Task.ConfigureAwait(false);
+            var view = await Ui.InvokeAsync(() => ShowTab()).Task.ConfigureAwait(false);
             return await view.RequestConfirmationAsync(request, timeout, cancellation).ConfigureAwait(false);
         }
 

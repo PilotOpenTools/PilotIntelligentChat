@@ -292,7 +292,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.DoesNotContain("apply:set", rig.Gateway.Calls);
             var tool = ((JArray)rig.Body(1)["messages"]).Single(m => (string)m["role"] == "tool");
             Assert.Contains("отклонил", (string)tool["content"]);
-            Assert.Contains("tool:w1:pilot: set_attribute:failed", rig.Sink.Events);
+            Assert.Contains("tool:w1:pilot: set_attribute:declined", rig.Sink.Events);
         }
 
         [Fact]

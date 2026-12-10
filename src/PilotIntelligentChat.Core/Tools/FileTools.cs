@@ -97,7 +97,7 @@ namespace PilotIntelligentChat.Core.Tools
             }
             catch (ToolFailure ex)
             {
-                return McpToolResult.Error(ex.Message);
+                return ex.Declined ? McpToolResult.Refused(ex.Message) : McpToolResult.Error(ex.Message);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -345,7 +345,7 @@ namespace PilotIntelligentChat.Core.Tools
             _log?.Invoke("confirmation", new { tool = "fs_write", decision = decision.ToString() });
             var refusal = Refusal(decision);
             if (refusal != null)
-                return McpToolResult.Error(refusal);
+                return McpToolResult.Refused(refusal);
 
             Directory.CreateDirectory(parent);
             File.WriteAllText(path, content, new UTF8Encoding(false));
@@ -394,7 +394,7 @@ namespace PilotIntelligentChat.Core.Tools
             _log?.Invoke("confirmation", new { tool = "fs_edit", decision = decision.ToString() });
             var refusal = Refusal(decision);
             if (refusal != null)
-                return McpToolResult.Error(refusal);
+                return McpToolResult.Refused(refusal);
 
             File.WriteAllText(path, updated, new UTF8Encoding(hasBom));
             return McpToolResult.Ok(new { edited = true, path, replacements = replaceAll ? count : 1 });

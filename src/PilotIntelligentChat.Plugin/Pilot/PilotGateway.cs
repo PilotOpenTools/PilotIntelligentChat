@@ -66,9 +66,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var builder = await OnUi(() =>
             {
                 var qb = _search.GetObjectQueryBuilder()
-                    .Must(ObjectFields.AllText.Be(query))
                     .Must(ObjectFields.ObjectState.BeAnyOf(new[] { ObjectState.Alive }))
                     .MaxResults(max);
+                if (!string.IsNullOrWhiteSpace(query))
+                    qb = qb.Must(ObjectFields.AllText.Be(query));
                 if (!string.IsNullOrWhiteSpace(typeName))
                     qb = qb.Must(ObjectFields.TypeId.Be(FindType(typeName).Id));
                 return qb;
@@ -345,9 +346,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             // GetType для неизвестного имени возвращает пустой тип (Name = ""), а не null.
             var type = _repository.GetType(name);
-            if (type == null || string.IsNullOrEmpty(type.Name))
-                throw new PilotToolException("Тип не найден: " + name + ". Посмотри list_types.");
-            return type;
+            if (type != null && !string.IsNullOrEmpty(type.Name))
+                return type;
+
+            // Модель часто называет тип по заголовку («Проект») или в другом регистре: ищем и так.
+            var wanted = (name ?? "").Trim();
+            var byTitle = _repository.GetTypes().FirstOrDefault(t => !string.IsNullOrEmpty(t.Name)
+                && (string.Equals(t.Name, wanted, StringComparison.OrdinalIgnoreCase) || string.Equals(t.Title, wanted, StringComparison.OrdinalIgnoreCase)));
+            if (byTitle != null)
+                return byTitle;
+            throw new PilotToolException("Тип не найден: " + name + ". Найди имя через list_types с параметром filter.");
         }
 
         private async Task<IDataObject> LoadOneAsync(Guid id)
@@ -384,7 +392,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private static ObjectBrief Brief(IDataObject o) =>
             o.State == DataState.NonExistent
                 ? new ObjectBrief { Id = o.Id, Missing = true }
-                : new ObjectBrief { Id = o.Id, Name = o.DisplayName, Type = o.Type?.Name };
+                : new ObjectBrief { Id = o.Id, Name = o.DisplayName, Type = o.Type?.Name, TypeTitle = o.Type?.Title };
 
         private static ObjectDetails Describe(IDataObject o) => new ObjectDetails
         {

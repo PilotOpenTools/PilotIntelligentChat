@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
@@ -33,6 +34,7 @@ namespace PilotIntelligentChat.Core.Agent
         private readonly Action<string, object> _log;
         private readonly List<JObject> _history = new List<JObject>();
         private readonly object _gate = new object();
+        private CancellationTokenSource _current;
         private bool _started;
 
         public BuiltInAgentConnection(HttpClient http, BuiltInAgentSettings settings, string model, string systemPrompt,
@@ -64,9 +66,20 @@ namespace PilotIntelligentChat.Core.Agent
             _started = true;
         }
 
+        /// <summary>Останавливает текущий ответ сразу: токен хода отменяет запрос к модели и инструмент, а цикл не начинает новый шаг.</summary>
         public void Cancel()
         {
-            // Отмена приходит через токен хода: у встроенного агента нечего посылать отдельно.
+            CancellationTokenSource current;
+            lock (_gate)
+                current = _current;
+            try
+            {
+                current?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ход уже закончился.
+            }
         }
 
         public void Stop()
@@ -100,14 +113,28 @@ namespace PilotIntelligentChat.Core.Agent
             (_tools as IToolSession)?.Dispose();
         }
 
-        public async Task<string> PromptAsync(string text, CancellationToken cancellation)
+        public async Task<string> PromptAsync(string text, CancellationToken parentCancellation)
         {
-            List<JObject> turn;
-            lock (_gate)
+            using (var turn = CancellationTokenSource.CreateLinkedTokenSource(parentCancellation))
             {
-                turn = new List<JObject>();
-                _history.Add(Message("user", text));
+                lock (_gate)
+                    _current = turn;
+                try
+                {
+                    return await RunTurnAsync(text, turn.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_gate)
+                        _current = null;
+                }
             }
+        }
+
+        private async Task<string> RunTurnAsync(string text, CancellationToken cancellation)
+        {
+            lock (_gate)
+                _history.Add(Message("user", text));
 
             var startCount = _history.Count - 1;
             var maxRounds = Math.Max(1, _settings.MaxToolRounds);
@@ -120,7 +147,22 @@ namespace PilotIntelligentChat.Core.Agent
 
                     var messages = BuildRequest();
                     var tools = _tools.ListTools().Select(ToOpenAiTool).ToList();
+                    var timer = Stopwatch.StartNew();
                     var response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+                    _log?.Invoke("model-request", new
+                    {
+                        round,
+                        ms = timer.ElapsedMilliseconds,
+                        model = _model,
+                        messages = messages.Count,
+                        toolsOffered = tools.Count,
+                        requestChars = SizeOf(messages),
+                        answerChars = response.Content?.Length ?? 0,
+                        toolCalls = response.ToolCalls.Count,
+                        finish = response.FinishReason,
+                        promptTokens = response.PromptTokens,
+                        completionTokens = response.CompletionTokens,
+                    });
 
                     var assistant = Message("assistant", string.IsNullOrEmpty(response.Content) ? null : response.Content);
                     if (!string.IsNullOrEmpty(response.Reasoning))
@@ -142,6 +184,7 @@ namespace PilotIntelligentChat.Core.Agent
 
                     for (var i = 0; i < response.ToolCalls.Count; i++)
                     {
+                        cancellation.ThrowIfCancellationRequested();
                         var call = response.ToolCalls[i];
                         var id = CallId(call, round, i);
                         var result = await RunToolAsync(id, call, cancellation).ConfigureAwait(false);
@@ -155,6 +198,7 @@ namespace PilotIntelligentChat.Core.Agent
             }
             catch (OperationCanceledException)
             {
+                _log?.Invoke("turn-cancelled", null);
                 RollBack(startCount, text, "[ответ прерван пользователем]");
                 throw;
             }
@@ -204,6 +248,7 @@ namespace PilotIntelligentChat.Core.Agent
             }
 
             McpToolResult result;
+            var timer = Stopwatch.StartNew();
             try
             {
                 result = await _tools.CallAsync(call.Name, arguments, cancellation).ConfigureAwait(false);
@@ -219,8 +264,9 @@ namespace PilotIntelligentChat.Core.Agent
                 return "Ошибка инструмента " + call.Name + ": " + ex.Message;
             }
 
-            _sink.ToolActivity(id, title, result.IsError ? "failed" : "completed");
+            _sink.ToolActivity(id, title, result.IsDeclined ? "declined" : result.IsError ? "failed" : "completed");
             var text = result.Text ?? "";
+            _log?.Invoke("tool-call", new { tool = call.Name, ms = timer.ElapsedMilliseconds, resultChars = text.Length, error = result.IsError, declined = result.IsDeclined });
             return text.Length <= MaxToolResultChars
                 ? text
                 : text.Substring(0, MaxToolResultChars) + "\n…[ответ обрезан: показано " + MaxToolResultChars + " из " + text.Length + " символов; уточни запрос]";

@@ -192,6 +192,7 @@ namespace PilotIntelligentChat.Core.Extensions
             };
             request.Headers.Accept.ParseAdd("application/json");
             request.Headers.Accept.ParseAdd("text/event-stream");
+            request.Headers.ExpectContinue = false;
             if (!string.IsNullOrEmpty(_sessionId))
                 request.Headers.TryAddWithoutValidation("Mcp-Session-Id", _sessionId);
             if (!string.IsNullOrEmpty(ProtocolVersion))

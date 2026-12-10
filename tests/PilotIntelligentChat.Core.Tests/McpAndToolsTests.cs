@@ -158,7 +158,7 @@ namespace PilotIntelligentChat.Core.Tests
         [Theory]
         [InlineData("get_object", "{}", "Не задан параметр id")]
         [InlineData("get_object", "{\"id\":\"not-a-guid\"}", "не GUID")]
-        [InlineData("search_objects", "{}", "Не задан параметр query")]
+        [InlineData("search_objects", "{}", "Укажи query")]
         [InlineData("nope", "{}", "Неизвестный инструмент")]
         public async Task Bad_arguments_give_readable_errors(string tool, string json, string expected)
         {

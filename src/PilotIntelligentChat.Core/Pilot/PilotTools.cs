@@ -102,8 +102,13 @@ namespace PilotIntelligentChat.Core.Pilot
                 case "whoami":
                     return McpToolResult.Ok(await _gateway.GetCurrentUserAsync(ct).ConfigureAwait(false));
                 case "search_objects":
-                    return McpToolResult.Ok(await _gateway.SearchAsync(Required(args, "query"), (string)args["type"],
-                        Clamp(Int(args, "max", 20), 1, 50), ct).ConfigureAwait(false));
+                {
+                    var query = ((string)args["query"] ?? "").Trim();
+                    var type = ((string)args["type"] ?? "").Trim();
+                    if (query.Length == 0 && type.Length == 0)
+                        throw new PilotToolException("Укажи query (слова для поиска) или type (имя типа из list_types), лучше оба.");
+                    return McpToolResult.Ok(await _gateway.SearchAsync(query, type, Clamp(Int(args, "max", 20), 1, 50), ct).ConfigureAwait(false));
+                }
                 case "get_object":
                     return McpToolResult.Ok(await _gateway.GetObjectAsync(GuidArg(args, "id"), ct).ConfigureAwait(false));
                 case "get_children":
@@ -115,7 +120,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 case "get_type":
                     return McpToolResult.Ok(await _gateway.GetTypeAsync(Required(args, "name"), ct).ConfigureAwait(false));
                 case "list_types":
-                    return McpToolResult.Ok(await _gateway.ListTypesAsync(ct).ConfigureAwait(false));
+                    return McpToolResult.Ok(CompactTypes(await _gateway.ListTypesAsync(ct).ConfigureAwait(false), (string)args["filter"], Clamp(Int(args, "max", 60), 1, 300)));
                 case "set_attribute":
                     return await WriteAsync(
                         () => _gateway.PlanSetAttributeAsync(GuidArg(args, "id"), Required(args, "attribute"), Value(args), ct),
@@ -140,11 +145,11 @@ namespace PilotIntelligentChat.Core.Pilot
             switch (decision)
             {
                 case ConfirmationDecision.Rejected:
-                    return McpToolResult.Error("Пользователь отклонил изменение в окне клиента Pilot. Не повторяй запрос без новой просьбы пользователя.");
+                    return McpToolResult.Refused("Пользователь отклонил изменение в окне клиента Pilot. Не повторяй запрос без новой просьбы пользователя.");
                 case ConfirmationDecision.TimedOut:
-                    return McpToolResult.Error("Пользователь не ответил на запрос подтверждения за " + _confirmTimeout.TotalMinutes.ToString("0.#") + " мин. Изменение не выполнено.");
+                    return McpToolResult.Refused("Пользователь не ответил на запрос подтверждения за " + _confirmTimeout.TotalMinutes.ToString("0.#") + " мин. Изменение не выполнено.");
                 case ConfirmationDecision.Cancelled:
-                    return McpToolResult.Error("Подтверждение отменено (клиент Pilot закрывается или чат остановлен). Изменение не выполнено.");
+                    return McpToolResult.Refused("Подтверждение отменено (клиент Pilot закрывается или чат остановлен). Изменение не выполнено.");
             }
 
             // Пока карточка висела, пользователь мог вернуть режим «только чтение».
@@ -161,6 +166,29 @@ namespace PilotIntelligentChat.Core.Pilot
                 default:
                     return McpToolResult.Ok(new { applied = (bool?)null, objectId = outcome.ObjectId, message = outcome.Message ?? "Сервер не подтвердил запись вовремя; изменение в очереди отправки клиента." });
             }
+        }
+
+        /// <summary>
+        /// Список типов целиком занимает десятки тысяч знаков и повторяется в каждом запросе модели, поэтому он сжат до «имя: заголовок»
+        /// и режется по фильтру (часть имени или заголовка) и по числу.
+        /// </summary>
+        public static object CompactTypes(IReadOnlyList<TypeBrief> types, string filter, int max)
+        {
+            var all = (types ?? new TypeBrief[0]).Where(t => !string.IsNullOrEmpty(t?.Name)).ToList();
+            var needle = (filter ?? "").Trim();
+            var matched = needle.Length == 0
+                ? all
+                : all.Where(t => t.Name.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0
+                                 || (t.Title ?? "").IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            var shown = new JObject();
+            foreach (var type in matched.Take(max))
+                shown[type.Name] = type.Title ?? "";
+            var result = new JObject { ["total"] = all.Count, ["matched"] = matched.Count, ["types"] = shown };
+            if (matched.Count > max)
+                result["note"] = "Показаны первые " + max + " из " + matched.Count + ". Сузь запрос параметром filter.";
+            else if (needle.Length == 0 && all.Count > 0)
+                result["note"] = "Чтобы найти нужный тип, передай filter (часть имени или заголовка, например «проект»).";
+            return result.ToString(Newtonsoft.Json.Formatting.None);
         }
 
         private static string Value(JObject args)
@@ -231,18 +259,20 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             new McpToolDefinition("whoami", "Текущий пользователь клиента Pilot: логин, имя, должности, id базы.", Schema(new JObject()), true),
             new McpToolDefinition("search_objects",
-                "Полнотекстовый поиск объектов Pilot по словам из названия и атрибутов. Возвращает id, название и тип.",
-                Schema(new JObject { ["query"] = Str("Слова для поиска"), ["type"] = Str("Имя типа, необязательно"), ["max"] = Num("До 50, по умолчанию 20") }, "query"), true),
+                "Поиск объектов Pilot по словам из названия и атрибутов и/или по типу. Чтобы получить все объекты типа (например все проекты), передай только type без query. Возвращает id, название, имя и заголовок типа.",
+                Schema(new JObject { ["query"] = Str("Слова для поиска; можно опустить, если задан type"), ["type"] = Str("Имя или заголовок типа из list_types, необязательно"), ["max"] = Num("До 50, по умолчанию 20") }), true),
             new McpToolDefinition("get_object", "Объект по id: тип, атрибуты, родитель, число дочерних, файлы, состояние.",
                 Schema(new JObject { ["id"] = Str("GUID объекта") }, "id"), true),
-            new McpToolDefinition("get_children", "Дочерние объекты: id, название, тип.",
+            new McpToolDefinition("get_children", "Дочерние объекты: id, название, имя и заголовок типа.",
                 Schema(new JObject { ["id"] = Str(), ["max"] = Num("До 200, по умолчанию 50") }, "id"), true),
             new McpToolDefinition("get_path", "Путь объекта от корня базы: названия и id предков.",
                 Schema(new JObject { ["id"] = Str() }, "id"), true),
             new McpToolDefinition("get_selection", "Объекты, выбранные пользователем в обозревателе документов, и активная вкладка клиента.", Schema(new JObject()), true),
             new McpToolDefinition("get_type", "Атрибуты типа объекта: имя, заголовок, тип значения. Нужен перед set_attribute и create_object.",
                 Schema(new JObject { ["name"] = Str("Имя типа") }, "name"), true),
-            new McpToolDefinition("list_types", "Типы объектов базы: имя и заголовок.", Schema(new JObject()), true),
+            new McpToolDefinition("list_types",
+                "Типы объектов базы в виде «имя: заголовок». Типов много, поэтому ищи нужный по части имени или заголовка через filter (например «проект», «задани», «документ»).",
+                Schema(new JObject { ["filter"] = Str("Часть имени или заголовка типа"), ["max"] = Num("До 300, по умолчанию 60") }), true),
             new McpToolDefinition("set_attribute",
                 "Изменить атрибут объекта (строка, число, дата). Выполняется только после подтверждения пользователем в окне клиента; ответ приходит после решения сервера.",
                 Schema(new JObject { ["id"] = Str(), ["attribute"] = Str("Имя атрибута из get_type"), ["value"] = Str("Новое значение; числа и даты в инвариантном формате") }, "id", "attribute", "value"), false),

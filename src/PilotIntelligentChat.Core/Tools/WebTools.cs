@@ -71,7 +71,7 @@ namespace PilotIntelligentChat.Core.Tools
             }
             catch (ToolFailure ex)
             {
-                return McpToolResult.Error(ex.Message);
+                return ex.Declined ? McpToolResult.Refused(ex.Message) : McpToolResult.Error(ex.Message);
             }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
             {
@@ -166,7 +166,7 @@ namespace PilotIntelligentChat.Core.Tools
             if (decision != ConfirmationDecision.Approved)
                 throw new ToolFailure(decision == ConfirmationDecision.Rejected
                     ? "Пользователь не разрешил обращение к узлу " + uri.Host + ". Не повторяй без новой просьбы."
-                    : "Обращение к узлу " + uri.Host + " не подтверждено.");
+                    : "Обращение к узлу " + uri.Host + " не подтверждено.", declined: true);
             lock (_approvedInChat)
                 _approvedInChat.Add(uri.Host);
         }

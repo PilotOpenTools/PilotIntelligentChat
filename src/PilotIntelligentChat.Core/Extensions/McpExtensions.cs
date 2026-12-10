@@ -166,9 +166,9 @@ namespace PilotIntelligentChat.Core.Extensions
                 var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = "Вызвать инструмент расширения", Lines = lines.ToArray() }, ConfirmTimeout, cancellation).ConfigureAwait(false);
                 _log?.Invoke("confirmation", new { tool = name, decision = decision.ToString() });
                 if (decision == ConfirmationDecision.Rejected)
-                    return McpToolResult.Error("Пользователь отклонил вызов инструмента расширения. Не повторяй без новой просьбы.");
+                    return McpToolResult.Refused("Пользователь отклонил вызов инструмента расширения. Не повторяй без новой просьбы.");
                 if (decision != ConfirmationDecision.Approved)
-                    return McpToolResult.Error("Вызов инструмента расширения не подтверждён.");
+                    return McpToolResult.Refused("Вызов инструмента расширения не подтверждён.");
             }
 
             try

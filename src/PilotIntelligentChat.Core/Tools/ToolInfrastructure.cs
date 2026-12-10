@@ -24,9 +24,13 @@ namespace PilotIntelligentChat.Core.Tools
     /// <summary>Исключение инструмента с текстом для модели: попадает в ответ как ошибка и не роняет беседу.</summary>
     public sealed class ToolFailure : Exception
     {
-        public ToolFailure(string message) : base(message)
+        public ToolFailure(string message, bool declined = false) : base(message)
         {
+            Declined = declined;
         }
+
+        /// <summary>Причина отказа: пользователь не подтвердил действие. В окне чата это не ошибка.</summary>
+        public bool Declined { get; }
     }
 
     /// <summary>Разбор аргументов инструмента.</summary>
