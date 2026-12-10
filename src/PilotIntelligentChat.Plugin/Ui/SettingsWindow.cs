@@ -264,7 +264,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var nameField = Labeled("Название", _providerName);
-            var presetField = Labeled("Шаблон адреса", _preset);
+            var presetField = Labeled("Заполнить по шаблону", _preset);
             Grid.SetColumn(presetField, 2);
             identity.Children.Add(nameField);
             identity.Children.Add(presetField);
@@ -1022,6 +1022,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private static TextBox Multiline(double height) => new TextBox
         {
             AcceptsReturn = true,
+            VerticalContentAlignment = VerticalAlignment.Top,
             TextWrapping = TextWrapping.NoWrap,
             Height = height,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
