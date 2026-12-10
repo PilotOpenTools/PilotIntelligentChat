@@ -25,7 +25,17 @@ namespace PilotIntelligentChat.Plugin.Ui
         public const string ChatList = "PilotChatList";
         public const string Provider = "PilotChatProvider";
         public const string Model = "PilotChatModel";
+        public const string ModelSearch = "PilotChatModelSearch";
+        public const string ModelItem = "PilotChatModelItem";
         public const string RefreshModels = "PilotChatRefreshModels";
+        public const string ModeRead = "PilotChatModeRead";
+        public const string ModeWrite = "PilotChatModeWrite";
+        public const string Access = "PilotChatAccess";
+        public const string ThemeToggle = "PilotChatTheme";
+        public const string ChatSearch = "PilotChatSearch";
+        public const string ChatTitle = "PilotChatTitle";
+        public const string Suggestion = "PilotChatSuggestion";
+        public const string SettingsTheme = "PilotChatSettingsTheme";
         public const string CopyAnswer = "PilotChatCopy";
         public const string SettingsTabs = "PilotChatSettingsTabs";
         public const string SettingsProvider = "PilotChatSettingsProvider";

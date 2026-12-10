@@ -80,6 +80,21 @@ namespace PilotIntelligentChat.Core.Settings
         public bool Write { get; set; }
     }
 
+    /// <summary>Оформление окна чата.</summary>
+    public static class ThemeModes
+    {
+        public const string Auto = "auto";
+        public const string Light = "light";
+        public const string Dark = "dark";
+
+        /// <summary>Приводит значение из файла настроек к одному из трёх допустимых.</summary>
+        public static string Normalize(string value)
+        {
+            var text = (value ?? "").Trim().ToLowerInvariant();
+            return text == Light || text == Dark ? text : Auto;
+        }
+    }
+
     /// <summary>Доступ агента к файлам компьютера. По умолчанию выключен: агент видит только Pilot.</summary>
     public sealed class FileAccessSettings
     {
@@ -179,6 +194,9 @@ namespace PilotIntelligentChat.Core.Settings
         /// запуск неутверждённых программ запрещён. Серверы по сети (Url) от этой настройки не зависят.
         /// </summary>
         public bool AllowLocalMcpServers { get; set; }
+
+        /// <summary>Оформление окна чата: <see cref="ThemeModes"/>. «auto» следует за темой приложений Windows.</summary>
+        public string Theme { get; set; } = ThemeModes.Auto;
 
         /// <summary>Хранить историю чатов на диске (зашифрованно, в профиле пользователя).</summary>
         public bool SaveHistory { get; set; } = true;
@@ -312,6 +330,7 @@ namespace PilotIntelligentChat.Core.Settings
         /// <summary>Приводит списки к рабочему виду после чтения: отсутствующие в файле поля не должны оставаться null.</summary>
         private static void Normalize(ChatSettings settings)
         {
+            settings.Theme = ThemeModes.Normalize(settings.Theme);
             settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
             settings.Providers = settings.Providers ?? new List<BuiltInAgentSettings>();
             settings.McpServers = settings.McpServers ?? new List<McpServerSetting>();

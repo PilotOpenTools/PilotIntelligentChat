@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using PilotIntelligentChat.Core.Chat;
@@ -9,12 +10,9 @@ namespace PilotIntelligentChat.Plugin.Ui
     /// <summary>Превращает разобранную разметку ответа в документ WPF. Документ только читается и выделяется, ссылок и картинок в нём нет.</summary>
     internal static class FlowRenderer
     {
-        private static readonly FontFamily Mono = new FontFamily("Consolas");
-        private static readonly Brush CodeBackground = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128));
-
         public static FlowDocument Render(string markdown)
         {
-            var document = new FlowDocument { PagePadding = new Thickness(0), LineHeight = double.NaN };
+            var document = new FlowDocument { PagePadding = new Thickness(0), LineHeight = 22, FontFamily = UiKit.Font, FontSize = 14 };
             foreach (var block in MarkdownLite.Parse(markdown))
             {
                 if (block.Kind == MdBlockKind.Preformatted)
@@ -27,77 +25,76 @@ namespace PilotIntelligentChat.Plugin.Ui
             return document;
         }
 
-        /// <summary>Блок кода или таблицы: моноширинный текст с кнопкой «Копировать» (нужен RichTextBox с IsDocumentEnabled).</summary>
+        /// <summary>Блок кода или таблицы: моноширинный текст в карточке с кнопкой «Копировать» (нужен RichTextBox с IsDocumentEnabled).</summary>
         private static BlockUIContainer CodeBlock(string text)
         {
-            var box = new System.Windows.Controls.TextBox
+            var box = new TextBox
             {
                 Text = text,
                 IsReadOnly = true,
-                FontFamily = Mono,
-                FontSize = 12,
-                BorderThickness = new Thickness(0),
-                Background = Brushes.Transparent,
+                FontFamily = UiKit.Mono,
+                FontSize = 12.5,
                 TextWrapping = TextWrapping.NoWrap,
-                HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
-                Padding = new Thickness(2, 0, 2, 2),
-            };
-            var copy = new System.Windows.Controls.Button
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Padding = new Thickness(14, 0, 14, 12),
+            }.Styled("BareTextBox");
+
+            var copy = new Button
             {
-                Content = "Копировать",
-                FontSize = 11,
-                Padding = new Thickness(8, 1, 8, 1),
+                Content = UiKit.IconWithText("copy", "Копировать", 13, 11.5),
                 HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 2, 2, 2),
-                Cursor = System.Windows.Input.Cursors.Hand,
-            };
+                Margin = new Thickness(0, 4, 6, 2),
+                Padding = new Thickness(7, 2, 8, 2),
+            }.Styled("GhostButton");
             copy.Click += (s, e) =>
             {
                 if (Clipboard2.TrySetText(text))
-                {
-                    copy.Content = "Скопировано";
-                }
+                    copy.Content = UiKit.IconWithText("check", "Скопировано", 13, 11.5, "Success");
             };
-            var panel = new System.Windows.Controls.DockPanel();
-            System.Windows.Controls.DockPanel.SetDock(copy, System.Windows.Controls.Dock.Top);
+
+            var panel = new DockPanel();
+            DockPanel.SetDock(copy, Dock.Top);
             panel.Children.Add(copy);
             panel.Children.Add(box);
-            return new BlockUIContainer(new System.Windows.Controls.Border
+            return new BlockUIContainer(new Border
             {
-                Background = CodeBackground,
-                CornerRadius = new CornerRadius(4),
-                Margin = new Thickness(0, 0, 0, 6),
+                CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 4, 0, 10),
                 Child = panel,
-            });
+            }.Themed(Border.BackgroundProperty, "CodeBg").Themed(Border.BorderBrushProperty, "Border"));
         }
 
         private static Paragraph ToParagraph(MdBlock block)
         {
-            var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 6) };
+            var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 8) };
             switch (block.Kind)
             {
                 case MdBlockKind.Heading:
                     paragraph.FontWeight = FontWeights.SemiBold;
-                    paragraph.FontSize = block.Number <= 1 ? 17 : block.Number == 2 ? 15 : 14;
-                    paragraph.Margin = new Thickness(0, 6, 0, 4);
+                    paragraph.FontSize = block.Number <= 1 ? 20 : block.Number == 2 ? 17 : 15;
+                    paragraph.LineHeight = double.NaN;
+                    paragraph.Margin = new Thickness(0, 10, 0, 6);
                     AddInlines(paragraph, block.Inlines);
                     break;
                 case MdBlockKind.Bullet:
-                    paragraph.Margin = new Thickness(14, 0, 0, 2);
-                    paragraph.Inlines.Add(new Run("• "));
+                    paragraph.Margin = new Thickness(22, 0, 0, 3);
+                    paragraph.TextIndent = -14;
+                    paragraph.Inlines.Add(new Run("•  "));
                     AddInlines(paragraph, block.Inlines);
                     break;
                 case MdBlockKind.Numbered:
-                    paragraph.Margin = new Thickness(14, 0, 0, 2);
-                    paragraph.Inlines.Add(new Run(block.Number + ". "));
+                    paragraph.Margin = new Thickness(22, 0, 0, 3);
+                    paragraph.TextIndent = -18;
+                    paragraph.Inlines.Add(new Run(block.Number + ".  "));
                     AddInlines(paragraph, block.Inlines);
                     break;
                 case MdBlockKind.Preformatted:
-                    paragraph.FontFamily = Mono;
-                    paragraph.FontSize = 12;
-                    paragraph.Background = CodeBackground;
-                    paragraph.Padding = new Thickness(6, 4, 6, 4);
+                    paragraph.FontFamily = UiKit.Mono;
+                    paragraph.FontSize = 12.5;
+                    paragraph.SetResourceReference(TextElement.BackgroundProperty, "CodeBg");
+                    paragraph.Padding = new Thickness(8, 6, 8, 6);
                     var lines = (block.Text ?? "").Split('\n');
                     for (var i = 0; i < lines.Length; i++)
                     {
@@ -120,10 +117,13 @@ namespace PilotIntelligentChat.Plugin.Ui
                 switch (inline.Kind)
                 {
                     case MdInlineKind.Bold:
-                        paragraph.Inlines.Add(new Run(inline.Text) { FontWeight = FontWeights.Bold });
+                        paragraph.Inlines.Add(new Run(inline.Text) { FontWeight = FontWeights.SemiBold });
                         break;
                     case MdInlineKind.Code:
-                        paragraph.Inlines.Add(new Run(inline.Text) { FontFamily = Mono, Background = CodeBackground });
+                        var code = new Run(inline.Text) { FontFamily = UiKit.Mono, FontSize = 13 };
+                        code.SetResourceReference(TextElement.BackgroundProperty, "CodeBg");
+                        code.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+                        paragraph.Inlines.Add(code);
                         break;
                     case MdInlineKind.LineBreak:
                         paragraph.Inlines.Add(new LineBreak());

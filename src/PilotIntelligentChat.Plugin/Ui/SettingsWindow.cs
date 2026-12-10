@@ -115,6 +115,7 @@ namespace PilotIntelligentChat.Plugin.Ui
 
         // ---- вкладка «Общее» ----
         private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { "Только чтение", "Запись с подтверждением" } };
+        private readonly ComboBox _theme = new ComboBox { ItemsSource = new[] { "Как в Windows", "Светлая", "Тёмная" } };
         private readonly TextBox _allowedDatabases = new TextBox();
         private readonly TextBox _instructions = Multiline(90);
         private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped("Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)") };
@@ -134,6 +135,12 @@ namespace PilotIntelligentChat.Plugin.Ui
             MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
+            ChatTheme.Apply(host.Settings.Theme);
+            ChatTheme.Attach(this);
+            FontFamily = UiKit.Font;
+            FontSize = 13.5;
+            this.Themed(BackgroundProperty, "Bg");
+            SetResourceReference(ForegroundProperty, "Text");
 
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -141,7 +148,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var top = new StackPanel { Margin = new Thickness(16, 12, 16, 4) };
-            top.Children.Add(new TextBlock { Text = "Агент", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+            top.Children.Add(new TextBlock { Text = "Агент", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) }.Themed(TextBlock.ForegroundProperty, "Text"));
             _engine.ItemsSource = Engines;
             _engine.DisplayMemberPath = "Value";
             _engine.SelectedValuePath = "Key";
@@ -193,10 +200,10 @@ namespace PilotIntelligentChat.Plugin.Ui
             buttons.Children.Add(_test);
             var logs = new Button { Content = "Папка журналов", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 16, 0) };
             logs.Click += (s, e) => OpenFolder(_host.Paths.Logs);
-            var save = new Button { Content = "Сохранить", Padding = new Thickness(16, 4, 16, 4), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+            var save = new Button { Content = "Сохранить", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true }.Styled("PrimaryButton");
             AutomationProperties.SetAutomationId(save, UiIds.SettingsSave);
             save.Click += (s, e) => Save();
-            var cancel = new Button { Content = "Отмена", Padding = new Thickness(16, 4, 16, 4), IsCancel = true };
+            var cancel = new Button { Content = "Отмена", Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             AutomationProperties.SetAutomationId(cancel, UiIds.SettingsCancel);
             buttons.Children.Add(logs);
             buttons.Children.Add(save);
@@ -207,6 +214,22 @@ namespace PilotIntelligentChat.Plugin.Ui
 
             Load();
             Closed += (s, e) => _network?.Cancel();
+        }
+
+        /// <summary>Открывает нужную вкладку: model, access, extensions, external или general.</summary>
+        public void ShowTab(string name)
+        {
+            TabItem tab = null;
+            switch (name)
+            {
+                case "model": tab = _modelTab; break;
+                case "access": tab = _accessTab; break;
+                case "extensions": tab = _extensionsTab; break;
+                case "external": tab = _externalTab; break;
+                case "general": tab = _generalTab; break;
+            }
+            if (tab != null && tab.Visibility == Visibility.Visible)
+                _tabs.SelectedItem = tab;
         }
 
         // ================= разметка вкладок =================
@@ -400,6 +423,8 @@ namespace PilotIntelligentChat.Plugin.Ui
         {
             var page = new StackPanel();
             page.Children.Add(Heading("Общее", first: true));
+            AutomationProperties.SetAutomationId(_theme, UiIds.SettingsTheme);
+            page.Children.Add(Labeled("Оформление окна чата", _theme));
             page.Children.Add(Labeled("Режим записи при открытии чата", _defaultMode));
             page.Children.Add(Labeled("Базы Pilot, где чат разрешён (имена через запятую; пусто: любая база)", _allowedDatabases));
             page.Children.Add(Labeled("Дополнительные инструкции агенту (терминология компании, правила ответов)", _instructions));
@@ -544,7 +569,7 @@ namespace PilotIntelligentChat.Plugin.Ui
                 _timeout.Text = _provider.TimeoutSeconds.ToString();
                 _toolRounds.Text = _provider.MaxToolRounds.ToString();
                 _presetNote.Text = "";
-                _modelsResult.Foreground = SystemColors.GrayTextBrush;
+                _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 _modelsResult.Text = (_provider.Models?.Count ?? 0) > 0 ? "В списке моделей: " + _provider.Models.Count + "." : "";
                 _testResult.Text = "";
             }
@@ -593,7 +618,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             var provider = _provider;
             if (string.IsNullOrWhiteSpace(provider.BaseUrl))
             {
-                _modelsResult.Foreground = Brushes.Firebrick;
+                _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                 _modelsResult.Text = "Сначала укажите адрес API.";
                 return;
             }
@@ -601,7 +626,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             _network?.Cancel();
             var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             _fetchModels.IsEnabled = false;
-            _modelsResult.Foreground = SystemColors.GrayTextBrush;
+            _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _modelsResult.Text = "Запрашиваю список…";
             try
             {
@@ -616,19 +641,19 @@ namespace PilotIntelligentChat.Plugin.Ui
                     _model.ItemsSource = new List<string>(models);
                     _model.Text = text;
                 }
-                _modelsResult.Foreground = Brushes.SeaGreen;
+                _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 _modelsResult.Text = models.Count == 0
                     ? "Провайдер вернул пустой список: введите имя модели вручную."
                     : "Получено моделей: " + models.Count + ". Выберите нужную в списке.";
             }
             catch (AgentException ex)
             {
-                _modelsResult.Foreground = Brushes.Firebrick;
+                _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                 _modelsResult.Text = ex.Message + " Имя модели можно ввести вручную.";
             }
             catch (OperationCanceledException)
             {
-                _modelsResult.Foreground = Brushes.Firebrick;
+                _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                 _modelsResult.Text = "Запрос прерван или не уложился в 60 с.";
             }
             finally
@@ -645,7 +670,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             var model = provider.LastModel;
             if (string.IsNullOrWhiteSpace(provider.BaseUrl) || string.IsNullOrWhiteSpace(model))
             {
-                _testResult.Foreground = Brushes.Firebrick;
+                _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                 _testResult.Text = "Укажите адрес API и имя модели.";
                 return;
             }
@@ -653,7 +678,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             _network?.Cancel();
             var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             _test.IsEnabled = false;
-            _testResult.Foreground = SystemColors.GrayTextBrush;
+            _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _testResult.Text = "Проверяю…";
             var timer = Stopwatch.StartNew();
             try
@@ -666,17 +691,17 @@ namespace PilotIntelligentChat.Plugin.Ui
                     var response = await Task.Run(() => client.CompleteAsync(model, messages, new List<JObject>(), null, null, cancellation.Token));
                     answer = response.Content.Trim();
                 }
-                _testResult.Foreground = Brushes.SeaGreen;
+                _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 _testResult.Text = "Подключение работает за " + timer.ElapsedMilliseconds + " мс. Ответ модели: «" + (answer.Length > 80 ? answer.Substring(0, 80) + "…" : answer) + "».";
             }
             catch (AgentException ex)
             {
-                _testResult.Foreground = Brushes.Firebrick;
+                _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                 _testResult.Text = ex.Message;
             }
             catch (OperationCanceledException)
             {
-                _testResult.Foreground = Brushes.Firebrick;
+                _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                 _testResult.Text = "Проверка прервана или не уложилась в 45 с.";
             }
             finally
@@ -814,6 +839,7 @@ namespace PilotIntelligentChat.Plugin.Ui
                 _askAgent.IsChecked = _settings.AskAgentPermissions;
 
                 _defaultMode.SelectedIndex = _settings.DefaultWriteMode == WriteMode.ReadWrite ? 1 : 0;
+                _theme.SelectedIndex = _settings.Theme == ThemeModes.Light ? 1 : _settings.Theme == ThemeModes.Dark ? 2 : 0;
                 _allowedDatabases.Text = _settings.AllowedDatabases ?? "";
                 _instructions.Text = _settings.ExtraInstructions ?? "";
                 _saveHistory.IsChecked = _settings.SaveHistory;
@@ -858,6 +884,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             result.AskAgentPermissions = _askAgent.IsChecked == true;
 
             result.DefaultWriteMode = _defaultMode.SelectedIndex == 1 ? WriteMode.ReadWrite : WriteMode.ReadOnly;
+            result.Theme = _theme.SelectedIndex == 1 ? ThemeModes.Light : _theme.SelectedIndex == 2 ? ThemeModes.Dark : ThemeModes.Auto;
             result.AllowedDatabases = _allowedDatabases.Text.Trim();
             result.ExtraInstructions = _instructions.Text.Trim();
             result.SaveHistory = _saveHistory.IsChecked == true;
@@ -970,7 +997,8 @@ namespace PilotIntelligentChat.Plugin.Ui
         /// <summary>Имя элемента списка для UI Automation: без этого читалки экрана и автотесты видят только имя типа («System.Windows.Controls.ListBoxItem»).</summary>
         private static void NameItems(ItemsControl control, string path, Type containerType)
         {
-            var style = new Style(containerType);
+            var themed = containerType == typeof(ComboBoxItem) ? "ThemedComboBoxItem" : "ThemedListBoxItem";
+            var style = new Style(containerType) { BasedOn = ChatTheme.Style(themed) };
             style.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding(path)));
             control.ItemContainerStyle = style;
         }
@@ -988,7 +1016,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             Height = height,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = UiKit.Mono,
         };
 
         private static TextBlock Heading(string text, bool first = false) => new TextBlock
@@ -996,17 +1024,16 @@ namespace PilotIntelligentChat.Plugin.Ui
             Text = text,
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, first ? 8 : 16, 0, 6),
-        };
+            Margin = new Thickness(0, first ? 8 : 22, 0, 6),
+        }.Themed(TextBlock.ForegroundProperty, "Text");
 
         private static TextBlock Hint(string text) => new TextBlock
         {
             Text = text,
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Foreground = SystemColors.GrayTextBrush,
+            FontSize = 12.5,
             Margin = new Thickness(0, 4, 0, 4),
-        };
+        }.Themed(TextBlock.ForegroundProperty, "Muted");
 
         // Длинная подпись флажка переносится на вторую строку, а не обрезается краем окна.
         private static TextBlock Wrapped(string text) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -1014,15 +1041,14 @@ namespace PilotIntelligentChat.Plugin.Ui
         private static TextBlock Note() => new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Foreground = SystemColors.GrayTextBrush,
+            FontSize = 12.5,
             Margin = new Thickness(0, 2, 0, 0),
-        };
+        }.Themed(TextBlock.ForegroundProperty, "Muted");
 
         private static UIElement Labeled(string label, UIElement control)
         {
             var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 2), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap, FontSize = 13 }.Themed(TextBlock.ForegroundProperty, "Text"));
             panel.Children.Add(control);
             return panel;
         }

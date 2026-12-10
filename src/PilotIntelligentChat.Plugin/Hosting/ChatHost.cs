@@ -62,20 +62,28 @@ namespace PilotIntelligentChat.Plugin.Hosting
         }
 
         private ChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo)
+            : this(Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher,
+                ChatPaths.ForLocalAppData(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+                clientInfo?.ConnectionString?.AbsolutePath.Trim('/'), clientInfo?.ConnectionString?.Host,
+                (ui, selection, log) => new PilotGateway(repository, search, modifier, tabs, ui, selection, log))
         {
             _tabs = tabs;
-            Ui = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-            Paths = ChatPaths.ForLocalAppData(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        }
+
+        private ChatHost(Dispatcher ui, ChatPaths paths, string database, string server, Func<Dispatcher, SelectionState, Action<string, object>, PilotGateway> gateway)
+        {
+            Ui = ui;
+            Paths = paths;
             Paths.EnsureCreated();
             Redactor = new SecretRedactor();
             Log = new FileLog(Paths.Logs, Redactor);
             Store = new ChatSettingsStore(Paths.SettingsFile, new DpapiProtector());
             Settings = Store.Load();
-            Database = clientInfo?.ConnectionString?.AbsolutePath.Trim('/');
-            Server = clientInfo?.ConnectionString?.Host;
+            Database = database;
+            Server = server;
 
             Selection = new SelectionState();
-            Gateway = new PilotGateway(repository, search, modifier, tabs, Ui, Selection, Log.Write);
+            Gateway = gateway(Ui, Selection, Log.Write);
             Mode = new WriteModeSwitch(Settings.DefaultWriteMode);
             Tools = new PilotTools(Gateway, this, Mode, Log.Write);
             McpServer = new McpServer(Tools, "pilot-chat", Version, null);
@@ -84,6 +92,14 @@ namespace PilotIntelligentChat.Plugin.Hosting
             Ui.ShutdownStarted += (s, e) => Shutdown();
             Log.Write("host-started", new { Version, Database, Server, engine = Settings.EngineId, allowed = Settings.IsDatabaseAllowed(Database) });
         }
+
+        /// <summary>
+        /// Хозяин без клиента Pilot для снимков интерфейса (UiPreview): настройки и история лежат в указанной папке,
+        /// инструменты Pilot не подключены. В клиенте не используется.
+        /// </summary>
+        internal static ChatHost CreateForPreview(string folder, string database, string server) =>
+            new ChatHost(Dispatcher.CurrentDispatcher, ChatPaths.ForLocalAppData(folder), database, server,
+                (ui, selection, log) => new PilotGateway(null, null, null, null, ui, selection, log));
 
         public Dispatcher Ui { get; }
         public ChatPaths Paths { get; }
@@ -121,6 +137,13 @@ namespace PilotIntelligentChat.Plugin.Hosting
                     return _history;
                 }
             }
+        }
+
+        /// <summary>Подменяет историю чатов (для снимков интерфейса: чаты с заданным временем изменения).</summary>
+        internal void UsePreviewHistory(IChatHistory history)
+        {
+            lock (_gate)
+                _history = history;
         }
 
         /// <summary>Команды чата из папки commands. Читаются при каждом сообщении, чтобы новый файл работал без перезапуска.</summary>
@@ -333,6 +356,16 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         /// <summary>Клиент для проверки подключения в окне настроек: отдельный, чтобы не зависеть от состояния чата.</summary>
         public HttpClient CreateHttpClient() => HttpClients.Create(Log.Write);
+
+        /// <summary>Меняет только оформление: настройки сохраняются, но чат не перезапускается и беседа не прерывается.</summary>
+        public void SetTheme(string mode)
+        {
+            var updated = Settings.Clone();
+            updated.Theme = ThemeModes.Normalize(mode);
+            Store.Save(updated);
+            Settings = updated;
+            ChatTheme.Apply(updated.Theme);
+        }
 
         public void ApplySettings(ChatSettings settings)
         {

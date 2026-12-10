@@ -34,6 +34,15 @@
     <Reference Include="System.Security" />
   </ItemGroup>
 
+  <!-- Стили окна чата: словарь ресурсов читается из сборки во время работы (ChatTheme), поэтому проект по-прежнему собирается без XAML-компилятора. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Ui\Theme\Theme.xaml" LogicalName="PilotIntelligentChat.Theme.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PilotIntelligentChat.UiPreview" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="Core" />
   </ItemGroup>
