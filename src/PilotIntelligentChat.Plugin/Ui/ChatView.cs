@@ -34,6 +34,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly ChatHost _host;
         private readonly Dispatcher _ui;
         private readonly ColumnDefinition _sidebarColumn = new ColumnDefinition { Width = new GridLength(250) };
+        private UIElement _sidebar;
         private readonly ListBox _chatList = new ListBox { BorderThickness = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
         private readonly StackPanel _transcript = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
         private readonly ScrollViewer _scroll;
@@ -72,6 +73,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             var sidebar = BuildSidebar();
+            _sidebar = sidebar;
             SetColumn(sidebar, 0);
             Children.Add(sidebar);
 
@@ -220,7 +222,14 @@ namespace PilotIntelligentChat.Plugin.Ui
             return border;
         }
 
-        private void ToggleSidebar() => _sidebarColumn.Width = _sidebarColumn.Width.Value > 0 ? new GridLength(0) : new GridLength(250);
+        private void ToggleSidebar()
+        {
+            var show = _sidebarColumn.Width.Value <= 0;
+            _sidebarColumn.Width = show ? new GridLength(250) : new GridLength(0);
+            // Скрытый элемент закрывает и открытую подсказку списка: иначе она зависает над беседой.
+            if (_sidebar != null)
+                _sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         private void RefreshList()
         {
@@ -513,6 +522,7 @@ namespace PilotIntelligentChat.Plugin.Ui
 
         private void OnSettingsChanged(object sender, EventArgs e) => Post(() =>
         {
+            var interrupted = _busy;
             UpdateHeader();
             RefreshList();
             if (_sessionEngine != null && _sessionEngine != _host.Settings.EngineId)
@@ -522,6 +532,8 @@ namespace PilotIntelligentChat.Plugin.Ui
             }
             // Тот же агент: беседа продолжается с новыми настройками, историю сообщений переносим в новое соединение.
             KeepHistoryAndReset();
+            if (interrupted)
+                Add(MessageFactory.Notice("Ответ прерван: настройки изменены. Задайте вопрос ещё раз, чат продолжится с новыми настройками."));
             SetStatus("Настройки применены.");
         });
 

@@ -70,8 +70,8 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly TextBlock _modelsResult = Note();
         private readonly TextBox _timeout = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBox _toolRounds = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
-        private readonly Button _test = new Button { Content = "Проверить подключение", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
-        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly Button _test = new Button { Content = "Проверить подключение", Padding = new Thickness(12, 4, 12, 4) };
+        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
 
         // ---- вкладка «Доступ» ----
         private readonly CheckBox _filesEnabled = new CheckBox { Content = "Разрешить агенту работать с файлами на этом компьютере" };
@@ -157,8 +157,7 @@ namespace PilotIntelligentChat.Plugin.Ui
                     UpdatePanels();
             };
             top.Children.Add(_engine);
-            top.Children.Add(Hint("Встроенный агент работает внутри клиента и не запускает программ: подходит там, где внешние запуски запрещены политикой. " +
-                                  "OpenCode и Goose нужно установить отдельно; в поставку модуля они не входят."));
+            top.Children.Add(Hint("Встроенный агент работает внутри клиента без внешних программ. OpenCode и Goose ставятся отдельно и в модуль не входят."));
             root.Children.Add(top);
 
             AutomationProperties.SetAutomationId(_tabs, UiIds.SettingsTabs);
@@ -175,8 +174,22 @@ namespace PilotIntelligentChat.Plugin.Ui
             Grid.SetRow(_tabs, 1);
             root.Children.Add(_tabs);
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 8, 16, 12) };
-            var logs = new Button { Content = "Папка журналов", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 24, 0) };
+            // «Проверить подключение» и его результат живут в нижней панели: видны на любой вкладке и при любом размере окна.
+            var bottom = new Grid { Margin = new Thickness(16, 8, 16, 12) };
+            bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _testResult.Margin = new Thickness(0, 0, 12, 0);
+            _testResult.VerticalAlignment = VerticalAlignment.Center;
+            _testResult.MaxHeight = 44;
+            bottom.Children.Add(_testResult);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            Grid.SetColumn(buttons, 1);
+            bottom.Children.Add(buttons);
+            AutomationProperties.SetAutomationId(_test, UiIds.SettingsTest);
+            _test.Margin = new Thickness(0, 0, 8, 0);
+            _test.Click += async (s, e) => await TestConnectionAsync();
+            buttons.Children.Add(_test);
+            var logs = new Button { Content = "Папка журналов", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 16, 0) };
             logs.Click += (s, e) => OpenFolder(_host.Paths.Logs);
             var save = new Button { Content = "Сохранить", Padding = new Thickness(16, 4, 16, 4), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
             AutomationProperties.SetAutomationId(save, UiIds.SettingsSave);
@@ -186,8 +199,8 @@ namespace PilotIntelligentChat.Plugin.Ui
             buttons.Children.Add(logs);
             buttons.Children.Add(save);
             buttons.Children.Add(cancel);
-            Grid.SetRow(buttons, 2);
-            root.Children.Add(buttons);
+            Grid.SetRow(bottom, 2);
+            root.Children.Add(bottom);
             Content = root;
 
             Load();
@@ -216,14 +229,21 @@ namespace PilotIntelligentChat.Plugin.Ui
             _providers.SelectionChanged += (s, e) => OnProviderSelected();
             row.Children.Add(_providers);
             page.Children.Add(row);
-            page.Children.Add(Hint("Выбранный здесь провайдер используется в чате. Переключать провайдера и модель можно и в шапке окна чата."));
+            page.Children.Add(Hint("Выбранный здесь провайдер используется в чате; его можно переключить и в шапке чата."));
 
             AutomationProperties.SetAutomationId(_providerName, UiIds.SettingsProviderName);
             _providerName.TextChanged += (s, e) => OnProviderNameChanged();
-            page.Children.Add(Labeled("Название", _providerName));
-
             _preset.SelectionChanged += (s, e) => OnPresetSelected();
-            page.Children.Add(Labeled("Шаблон адреса (подставляет адрес API и название)", _preset));
+            var identity = new Grid();
+            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var nameField = Labeled("Название", _providerName);
+            var presetField = Labeled("Шаблон адреса", _preset);
+            Grid.SetColumn(presetField, 2);
+            identity.Children.Add(nameField);
+            identity.Children.Add(presetField);
+            page.Children.Add(identity);
             page.Children.Add(_presetNote);
 
             AutomationProperties.SetAutomationId(_baseUrl, UiIds.SettingsBaseUrl);
@@ -232,7 +252,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             AutomationProperties.SetAutomationId(_apiKey, UiIds.SettingsApiKey);
             page.Children.Add(Labeled("Ключ API (оставьте пустым, чтобы не менять)", _apiKey));
             page.Children.Add(_clearKey);
-            page.Children.Add(Hint("Ключ хранится зашифрованно (DPAPI, ваша учётная запись Windows) и в журнал не попадает. Для локальных моделей ключ не нужен."));
+            page.Children.Add(Hint("Ключ хранится зашифрованно (DPAPI) и в журнал не попадает. Для локальных моделей он не нужен."));
 
             page.Children.Add(Heading("Модель"));
             var modelRow = new DockPanel();
@@ -244,12 +264,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             modelRow.Children.Add(_model);
             page.Children.Add(Labeled("Имя модели (выберите из списка или введите вручную)", modelRow));
             page.Children.Add(_modelsResult);
-            page.Children.Add(Hint("Модель должна поддерживать вызов инструментов (tools). Например gpt-4.1, deepseek-chat или имя модели в Ollama."));
-
-            AutomationProperties.SetAutomationId(_test, UiIds.SettingsTest);
-            _test.Click += async (s, e) => await TestConnectionAsync();
-            page.Children.Add(_test);
-            page.Children.Add(_testResult);
+            page.Children.Add(Hint("Модель должна поддерживать вызов инструментов (tools)."));
 
             // Редкие поля свёрнуты, чтобы кнопка проверки и её результат помещались в окно без прокрутки.
             var advanced = new StackPanel();
@@ -402,6 +417,7 @@ namespace PilotIntelligentChat.Plugin.Ui
             _modelTab.Visibility = _accessTab.Visibility = _extensionsTab.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
             _externalTab.Visibility = builtIn ? Visibility.Collapsed : Visibility.Visible;
             _openCodePanel.Visibility = id == EngineIds.OpenCode ? Visibility.Visible : Visibility.Collapsed;
+            _test.Visibility = _testResult.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
 
             if (id == EngineIds.OpenCode)
             {
