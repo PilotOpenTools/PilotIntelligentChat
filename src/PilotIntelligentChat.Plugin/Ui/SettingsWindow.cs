@@ -109,7 +109,7 @@ namespace PilotIntelligentChat.Plugin.Ui
         private readonly TextBlock _externalModelHint = Note();
         private readonly CheckBox _askAgent = new CheckBox
         {
-            Content = Wrapped("Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом инструмента (помимо карточки в Pilot)"),
+            Content = Wrapped("Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом"),
             Margin = new Thickness(0, 6, 0, 0),
         };
 
@@ -387,6 +387,7 @@ namespace PilotIntelligentChat.Plugin.Ui
 
             page.Children.Add(Labeled("Переменные окружения для движка (по одной в строке: ИМЯ=значение; ключи шифруются)", _env));
             page.Children.Add(_askAgent);
+            page.Children.Add(Hint("Спрашивает сам движок, помимо карточки подтверждения в Pilot. Запись в Pilot подтверждается карточкой в любом случае."));
 
             _openCodePanel.Children.Add(Labeled("Наложение на конфигурацию OpenCode (JSON, для своих провайдеров и адресов шлюза)", _overrideJson));
             page.Children.Add(_openCodePanel);
