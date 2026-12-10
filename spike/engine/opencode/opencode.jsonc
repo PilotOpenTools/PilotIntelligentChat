@@ -1,0 +1,384 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "snapshots": false,
+  "default_agent": "pilot",
+  "agents": {
+    "pilot": {
+      "mode": "primary",
+      "description": "Pilot assistant",
+      "system": "Ты ассистент внутри клиента Pilot-ICE (СЭД/PDM). Отвечай по-русски, кратко и по делу.\nДанные бери только через инструменты сервера pilot: они работают от имени пользователя, вошедшего в клиент.\nНе выдумывай объекты, GUID и значения атрибутов. Найти объект: search_objects; прочитать: get_object.\nИзменение атрибута (set_attribute) пользователь подтверждает кнопкой во вкладке модуля; если он отказал, не повторяй попытку.",
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "pilot_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "pilot_AddAccessRecord",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_AddSignatureRequest",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_AddTypeAttribute",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_AddTypeChildren",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_AnnotateText",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_ChangeSettings",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateAnnotation",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateAutomationConfig",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateChat",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateLink",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateMarkupAnnotation",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateOrgUnit",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreatePerson",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateReport",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateStateMachine",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateTask",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateType",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateUserState",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_CreateWorkflow",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteAutomationConfig",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteFile",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteOrgUnit",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeletePerson",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteRelation",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteStateMachine",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteType",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteTypeAttribute",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_DeleteUserState",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_EditMessage",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_FreezeObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_InvokeCommand",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_LockObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_MakePublic",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_MakeSecret",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_MoveObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_MoveOrgUnits",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_RemoveAllAccessRecords",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_RemovePersonFromPosition",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_ReplyMessage",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_RestoreObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_SendMessage",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_SetAttribute",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_SetPersonOnPosition",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_SetUserState",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_Subscribe",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UnfreezeObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UnlockObject",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_Unsubscribe",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateAutomationConfig",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateOrgUnit",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdatePerson",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdatePersonAdmin",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateReport",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateStateMachine",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateType",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateTypeAttribute",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UpdateUserState",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_UploadFile",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "pilot_set_attribute",
+          "resource": "*",
+          "effect": "ask"
+        },
+        {
+          "action": "execute",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
+    },
+    "build": {
+      "disabled": true
+    },
+    "plan": {
+      "disabled": true
+    },
+    "general": {
+      "disabled": true
+    },
+    "explore": {
+      "disabled": true
+    },
+    "title": {
+      "disabled": true
+    },
+    "summary": {
+      "model": "opencode-go/deepseek-v4.1-flash"
+    },
+    "compaction": {
+      "model": "opencode-go/deepseek-v4.1-flash"
+    }
+  },
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "mcp": {
+    "servers": {
+      "pilot": {
+        "type": "local",
+        "command": [
+          "C:/Users/user/pilot-spike/inclient/PilotChatMcp.Bridge/bin/Release/net48/pilot-chat-bridge.exe"
+        ],
+        "disabled": true,
+        "codemode": true,
+        "protocol": "legacy"
+      }
+    }
+  },
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "providers": {
+    "opencode-go": {
+      "settings": {
+        "baseURL": "http://127.0.0.1:18801/v1"
+      }
+    }
+  }
+}

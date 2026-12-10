@@ -1,0 +1,23 @@
+{
+ "name": "ic-goose-deferral-read",
+ "agent": "goose",
+ "mcp": "inclient",
+ "permission": "allow-read-reject-write",
+ "proxyLabel": "goose-go",
+ "agentEnv": {
+  "GOOSE_PATH_ROOT": "C:\\Users\\user\\pilot-spike\\goose-home",
+  "GOOSE_DISABLE_KEYRING": "1",
+  "GOOSE_PROVIDER": "openai",
+  "GOOSE_MODEL": "deepseek-v4.1-flash",
+  "OPENAI_BASE_URL": "http://127.0.0.1:18802/v1",
+  "OPENAI_CUSTOM_HEADERS": "x-opencode-session=spike-ic-goose-deferral",
+  "USERPROFILE": "C:\\Users\\user\\pilot-spike\\goose-home\\home",
+  "HOME": "C:\\Users\\user\\pilot-spike\\goose-home\\home",
+  "GOOSE_TOOL_DEFERRAL": "lookup"
+ },
+ "prompts": [
+  "Кто я в Pilot? Назови имя, должность и подразделение.",
+  "Найди в Pilot объекты, в названии которых есть слово «проект». Перечисли до 5 штук: название и тип.",
+  "Возьми первый найденный объект и перечисли его атрибуты со значениями."
+ ]
+}
