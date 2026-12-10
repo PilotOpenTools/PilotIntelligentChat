@@ -72,7 +72,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal(new[] { "b", "a" }, catalog.Select(p => p.ProviderId));
             Assert.Equal("custom-model", catalog[0].Models.Single().Model);
             Assert.True(catalog[0].Models.Single().Active);
-            Assert.False(catalog[1].Models.Any(m => m.Active));
+            Assert.DoesNotContain(catalog[1].Models, m => m.Active);
             Assert.False(catalog[0].NoModels);
         }
 
