@@ -159,7 +159,7 @@ namespace PilotIntelligentChat.Core.Tests
         [Theory]
         [InlineData("get_object", "{}", "Не задан параметр id")]
         [InlineData("get_object", "{\"id\":\"not-a-guid\"}", "не GUID")]
-        [InlineData("search_objects", "{}", "Укажи query")]
+        [InlineData("search_objects", "{}", "Укажи хотя бы одно условие")]
         [InlineData("nope", "{}", "Неизвестный инструмент")]
         public async Task Bad_arguments_give_readable_errors(string tool, string json, string expected)
         {
@@ -178,7 +178,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             await tools.CallAsync("search_objects", new JObject { ["query"] = "x", ["max"] = 5000 }, CancellationToken.None);
 
-            Assert.Contains("search:x::50", gateway.Calls);
+            Assert.Contains("search:x::2000", gateway.Calls);
         }
 
         [Fact]
@@ -188,7 +188,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             var chars = tools.ListTools().Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
 
-            Assert.True(chars < 9000, "Описание инструментов выросло до " + chars + " символов: это токены каждого запроса");
+            Assert.True(chars < 18000, "Описание инструментов выросло до " + chars + " символов: это токены каждого запроса");
         }
     }
 

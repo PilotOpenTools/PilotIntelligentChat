@@ -159,11 +159,58 @@ namespace PilotIntelligentChat.Core.Tests
             return Task.FromResult(new PilotUser { Id = Guid.Parse("11111111-1111-1111-1111-111111111111"), Login = "demo", Name = "Демо", Positions = new string[0] });
         }
 
-        public Task<SearchOutcome> SearchAsync(string query, string typeName, int max, CancellationToken c)
+        /// <summary>Что вернуть из пачечных методов: по имени метода. Нет записи: одна строка-заглушка.</summary>
+        public Dictionary<string, Func<PilotTable>> Tables { get; } = new Dictionary<string, Func<PilotTable>>();
+
+        public static PilotTable Table(string[] columns, params object[][] rows)
         {
-            Calls.Add("search:" + query + ":" + typeName + ":" + max);
-            return Task.FromResult(new SearchOutcome { Total = 1, Kind = "Remote", Items = new[] { new ObjectBrief { Id = Guid.NewGuid(), Name = "Проект", Type = "Project" } } });
+            var table = new PilotTable { Columns = columns, Total = rows.Length };
+            table.Rows.AddRange(rows);
+            return table;
         }
+
+        private Task<PilotTable> Batch(string name, string call)
+        {
+            Calls.Add(call);
+            return Task.FromResult(Tables.TryGetValue(name, out var make)
+                ? make()
+                : Table(new[] { "id", "name", "type", "created", "creator", "modified" }, new object[] { Guid.NewGuid().ToString(), "Проект", "Project", "2026-01-01T00:00:00", "Демо", null }));
+        }
+
+        public ObjectQuery LastQuery { get; private set; }
+        public Projection LastProjection { get; private set; }
+
+        public Task<PilotTable> SearchTableAsync(ObjectQuery query, Projection projection, CancellationToken c)
+        {
+            LastQuery = query;
+            LastProjection = projection;
+            return Batch("search", "search:" + query.Text + ":" + query.TypeName + ":" + query.Max);
+        }
+
+        public Guid[] LastIds { get; private set; }
+
+        public Task<PilotTable> GetObjectsTableAsync(Guid[] ids, Projection projection, CancellationToken c)
+        {
+            LastIds = ids;
+            LastProjection = projection;
+            return Batch("objects", "get_objects:" + ids.Length);
+        }
+
+        public Task<PilotTable> WalkTreeAsync(Guid rootId, int maxDepth, string typeName, int max, Projection projection, CancellationToken c) =>
+            Batch("walk", "walk:" + rootId + ":" + maxDepth + ":" + typeName + ":" + max);
+
+        public Task<PilotTable> FindPeopleAsync(string query, bool includeDeleted, int max, CancellationToken c) => Batch("people", "people:" + query + ":" + max);
+        public Task<PilotTable> FindOrgUnitsAsync(string query, string kind, int max, CancellationToken c) => Batch("units", "units:" + query + ":" + kind);
+        public Task<PilotTable> GetWorkflowAsync(string filter, string mode, CancellationToken c) => Batch("workflow", "workflow:" + filter + ":" + mode);
+
+        public Task<PilotTable> GetHistoryAsync(Guid[] ids, int max, CancellationToken c)
+        {
+            LastIds = ids;
+            return Batch("history", "history:" + ids.Length + ":" + max);
+        }
+
+        public Task<PilotTable> GetAccessAsync(Guid id, CancellationToken c) => Batch("access", "access:" + id);
+        public Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken c) => Batch("relations", "relations:" + id);
 
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)
         {

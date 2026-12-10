@@ -40,16 +40,6 @@ namespace PilotIntelligentChat.Core.Pilot
         public bool? Missing { get; set; }
     }
 
-    public sealed class SearchOutcome
-    {
-        public int Total { get; set; }
-
-        /// <summary>Remote — ответ сервера, Local — только локальный кэш клиента (сервер не ответил вовремя).</summary>
-        public string Kind { get; set; }
-
-        public ObjectBrief[] Items { get; set; }
-    }
-
     public sealed class ChildrenOutcome
     {
         public int Total { get; set; }
@@ -60,6 +50,9 @@ namespace PilotIntelligentChat.Core.Pilot
     {
         public string Name { get; set; }
         public long Size { get; set; }
+
+        /// <summary>Контрольная сумма из метаданных: по ней находят одинаковые файлы, не скачивая их.</summary>
+        public string Md5 { get; set; }
     }
 
     public sealed class ObjectDetails
@@ -93,6 +86,10 @@ namespace PilotIntelligentChat.Core.Pilot
     {
         public string Name { get; set; }
         public string Title { get; set; }
+
+        /// <summary>Схема состояний (workflow) типа, если есть: названия состояний и переходов смотри get_workflow_states.</summary>
+        public string StateMachine { get; set; }
+
         public AttributeInfo[] Attributes { get; set; }
     }
 
@@ -118,6 +115,77 @@ namespace PilotIntelligentChat.Core.Pilot
         public string Source { get; set; }
 
         public string CapturedAt { get; set; }
+    }
+
+    /// <summary>
+    /// Табличный ответ шлюза: колонки и строки. Ядро не показывает его модели целиком, а кладёт в набор результатов
+    /// (первые строки в ответе, остальное для set_view и set_transform). Ячейки: строка, число, bool или null.
+    /// </summary>
+    public sealed class PilotTable
+    {
+        public string[] Columns { get; set; } = new string[0];
+        public List<object[]> Rows { get; } = new List<object[]>();
+
+        /// <summary>Сколько нашёл сервер; больше числа строк, если ответ обрезан лимитом.</summary>
+        public long Total { get; set; }
+
+        /// <summary>Пояснение для модели: что не вошло и почему.</summary>
+        public string Note { get; set; }
+    }
+
+    /// <summary>Условия поиска объектов. Пустое условие не применяется.</summary>
+    public sealed class ObjectQuery
+    {
+        public string Text { get; set; }
+        public string TypeName { get; set; }
+
+        /// <summary>Искать только внутри этого объекта (папки, проекта), включая вложенные.</summary>
+        public Guid? UnderId { get; set; }
+
+        /// <summary>Логин или имя автора.</summary>
+        public string Creator { get; set; }
+
+        /// <summary>Название состояния (workflow) объекта.</summary>
+        public string State { get; set; }
+
+        public DateTime? CreatedFrom { get; set; }
+        public DateTime? CreatedTo { get; set; }
+        public DateTime? ModifiedFrom { get; set; }
+        public DateTime? ModifiedTo { get; set; }
+
+        /// <summary>Равенство атрибутов: имя из get_type и значение.</summary>
+        public IDictionary<string, string> Attributes { get; set; }
+
+        /// <summary>Общий размер файлов объекта не меньше, байт.</summary>
+        public long? MinFileSize { get; set; }
+
+        /// <summary>created, modified или size; пусто: порядок сервера.</summary>
+        public string SortBy { get; set; }
+
+        public bool Descending { get; set; }
+
+        /// <summary>Искать в корзине, а не среди живых объектов.</summary>
+        public bool InRecycleBin { get; set; }
+
+        public int Max { get; set; } = 50;
+    }
+
+    /// <summary>Какие колонки показать для объектов: служебные поля и атрибуты типа.</summary>
+    public sealed class Projection
+    {
+        /// <summary>Поля из <see cref="KnownFields"/>; пусто: <see cref="DefaultFields"/>.</summary>
+        public string[] Fields { get; set; }
+
+        /// <summary>Имена атрибутов; «*» вместо имён: все атрибуты, которые есть у найденных объектов.</summary>
+        public string[] Attributes { get; set; }
+
+        public static readonly string[] DefaultFields = { "id", "name", "type", "created", "creator", "modified" };
+
+        public static readonly string[] KnownFields =
+        {
+            "id", "name", "type", "typeTitle", "parentId", "path", "created", "creator", "modified", "modifiedBy",
+            "state", "children", "files", "size", "secret", "sync", "level",
+        };
     }
 
     /// <summary>Подготовленная запись: проверенные данные для карточки подтверждения и исполнения.</summary>
@@ -160,7 +228,6 @@ namespace PilotIntelligentChat.Core.Pilot
     public interface IPilotGateway
     {
         Task<PilotUser> GetCurrentUserAsync(CancellationToken cancellation);
-        Task<SearchOutcome> SearchAsync(string query, string typeName, int max, CancellationToken cancellation);
         Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken cancellation);
         Task<ChildrenOutcome> GetChildrenAsync(Guid id, int max, CancellationToken cancellation);
         Task<ObjectBrief[]> GetPathAsync(Guid id, CancellationToken cancellation);
@@ -171,5 +238,26 @@ namespace PilotIntelligentChat.Core.Pilot
         Task<WritePlan> PlanSetAttributeAsync(Guid id, string attribute, string value, CancellationToken cancellation);
         Task<WriteOutcome> ApplyAsync(WritePlan plan, CancellationToken cancellation);
         Task<WritePlan> PlanCreateObjectAsync(Guid parentId, string typeName, IDictionary<string, string> attributes, CancellationToken cancellation);
+
+        // ---- чтение пачками: ответ таблицей ----
+
+        /// <summary>Поиск с условиями; до <see cref="ObjectQuery.Max"/> объектов с колонками по <paramref name="projection"/>.</summary>
+        Task<PilotTable> SearchTableAsync(ObjectQuery query, Projection projection, CancellationToken cancellation);
+
+        /// <summary>Много объектов по id одним запросом (недоступные и несуществующие остаются строками с пустыми полями и пометкой в Note).</summary>
+        Task<PilotTable> GetObjectsTableAsync(Guid[] ids, Projection projection, CancellationToken cancellation);
+
+        /// <summary>Поддерево обходом в ширину: колонка level есть всегда.</summary>
+        Task<PilotTable> WalkTreeAsync(Guid rootId, int maxDepth, string typeName, int max, Projection projection, CancellationToken cancellation);
+
+        Task<PilotTable> FindPeopleAsync(string query, bool includeDeleted, int max, CancellationToken cancellation);
+        Task<PilotTable> FindOrgUnitsAsync(string query, string kind, int max, CancellationToken cancellation);
+
+        /// <summary>mode: states (состояния) или transitions (переходы схем); filter по названию состояния или схемы.</summary>
+        Task<PilotTable> GetWorkflowAsync(string filter, string mode, CancellationToken cancellation);
+
+        Task<PilotTable> GetHistoryAsync(Guid[] ids, int max, CancellationToken cancellation);
+        Task<PilotTable> GetAccessAsync(Guid id, CancellationToken cancellation);
+        Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken cancellation);
     }
 }

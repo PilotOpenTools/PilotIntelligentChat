@@ -1,0 +1,26 @@
+using System.Collections.Generic;
+using System.Linq;
+using NetIntelligentChat.Core.Host;
+
+namespace PilotIntelligentChat.Core.Pilot
+{
+    /// <summary>Группы инструментов Pilot: каждая включается своим флажком в настройках чата (вкладка «Доступ»).</summary>
+    public static class PilotToolGroups
+    {
+        /// <summary>Поиск и чтение объектов, структура, люди, история, права, связи, сравнение.</summary>
+        public const string Read = "read";
+
+        /// <summary>Изменение и создание объектов (только когда включён режим записи, каждое изменение по карточке).</summary>
+        public const string Edit = "edit";
+
+        public static IReadOnlyList<ChatToolGroup> Declared { get; } = new[]
+        {
+            new ChatToolGroup(Read, "Читать данные Pilot: поиск, структура, история, права",
+                "Поиск с условиями, обход дерева, люди и должности, история и права объектов, сравнение. Только чтение.", true),
+            new ChatToolGroup(Edit, "Менять данные Pilot: атрибуты и новые объекты",
+                "Инструменты записи видны, только когда режим «Запись» включён под полем ввода. Каждое изменение подтверждается карточкой.", true),
+        };
+
+        public static string TitleOf(string id) => Declared.FirstOrDefault(g => g.Id == id)?.Title ?? id;
+    }
+}

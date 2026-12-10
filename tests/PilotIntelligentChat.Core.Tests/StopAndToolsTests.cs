@@ -143,7 +143,7 @@ namespace PilotIntelligentChat.Core.Tests
             var result = await tools.CallAsync("search_objects", new JObject { ["type"] = "project" }, CancellationToken.None);
 
             Assert.False(result.IsError);
-            Assert.Contains("search::project:20", gateway.Calls);
+            Assert.Contains("search::project:100", gateway.Calls);
         }
 
         [Fact]

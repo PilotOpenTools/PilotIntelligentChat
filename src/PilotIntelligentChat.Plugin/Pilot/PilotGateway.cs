@@ -16,7 +16,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
     /// Все вызовы SDK идут через UI-поток клиента (объекты SDK привязаны к его Dispatcher; из фоновых потоков часть вызовов падает).
     /// Ответы сервера ждём подписками SubscribeObjects2/Search2 с таймаутами.
     /// </summary>
-    internal sealed class PilotGateway : IPilotGateway
+    internal sealed partial class PilotGateway : IPilotGateway
     {
         private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(20);
@@ -57,48 +57,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 RootId = SystemObjectIds.RootObjectId,
             };
         });
-
-        public async Task<SearchOutcome> SearchAsync(string query, string typeName, int max, CancellationToken cancellation)
-        {
-            if (_search == null)
-                throw new PilotToolException("Поиск недоступен в этом клиенте");
-
-            var builder = await OnUi(() =>
-            {
-                var qb = _search.GetObjectQueryBuilder()
-                    .Must(ObjectFields.ObjectState.BeAnyOf(new[] { ObjectState.Alive }))
-                    .MaxResults(max);
-                if (!string.IsNullOrWhiteSpace(query))
-                    qb = qb.Must(ObjectFields.AllText.Be(query));
-                if (!string.IsNullOrWhiteSpace(typeName))
-                    qb = qb.Must(ObjectFields.TypeId.Be(FindType(typeName).Id));
-                return qb;
-            }).ConfigureAwait(false);
-
-            // Поиск сначала отвечает из локального кэша, затем сервером: ждём ответ сервера, иначе берём последний локальный.
-            ISearchResult remote = null, local = null;
-            var finished = await ObservableWait.RunAsync<ISearchResult>(_ui, () => _search.Search2(builder), r =>
-            {
-                if (r == null)
-                    return false;
-                if (r.Kind == SearchResultKind.Remote)
-                {
-                    remote = r;
-                    return true;
-                }
-                local = r;
-                return false;
-            }, SearchTimeout).ConfigureAwait(false);
-
-            var chosen = remote ?? local;
-            if (chosen == null)
-                throw new PilotToolException(finished ? "Поиск завершился без результата" : "Pilot не ответил на поиск за " + (int)SearchTimeout.TotalSeconds + " с");
-
-            var ids = chosen.Result.Take(max).ToArray();
-            var loaded = await LoadAsync(ids).ConfigureAwait(false);
-            var items = await OnUi(() => ids.Where(loaded.ContainsKey).Select(id => Brief(loaded[id])).ToArray()).ConfigureAwait(false);
-            return new SearchOutcome { Total = (int)Math.Min(int.MaxValue, chosen.Total), Kind = chosen.Kind.ToString(), Items = items };
-        }
 
         public async Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken cancellation)
         {
@@ -143,6 +101,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 Name = type.Name,
                 Title = type.Title,
+                StateMachine = StateMachineTitle(type),
                 Attributes = type.Attributes.OrderBy(a => a.DisplaySortOrder)
                     .Select(a => new AttributeInfo { Name = a.Name, Title = a.Title, Type = a.Type.ToString(), Obligatory = a.IsObligatory, Service = a.IsService })
                     .ToArray(),
@@ -409,7 +368,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             State = o.ObjectStateInfo?.State.ToString(),
             Sync = o.SynchronizationState.ToString(),
             Attributes = o.Attributes.ToDictionary(kv => kv.Key, kv => Normalize(kv.Value)),
-            Files = o.Files.Select(f => new FileInfoDto { Name = f.Name, Size = f.Size }).ToArray(),
+            Files = o.Files.Select(f => new FileInfoDto { Name = f.Name, Size = f.Size, Md5 = f.Md5 }).ToArray(),
         };
 
         private static object Parse(AttributeType type, string raw, string attribute)

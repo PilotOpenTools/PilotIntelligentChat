@@ -52,7 +52,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .HostTheme(() => PilotTheme.PrefersDark(dialogs, name => Chat?.Log.Write("host-theme", new { pilot = name })))
                 .Tools(services => new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log),
-                    services.Confirmations, services.Mode, services.Log))
+                    services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled))
                 .StandardModules();
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());
