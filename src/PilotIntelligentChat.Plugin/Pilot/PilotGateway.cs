@@ -189,6 +189,12 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return await ApplySetAsync(set).ConfigureAwait(false);
                 case CreatePlan create:
                     return await ApplyCreateAsync(create).ConfigureAwait(false);
+                case BulkEditPlan bulkEdit:
+                    return await ApplyBulkEditAsync(bulkEdit).ConfigureAwait(false);
+                case BulkCreatePlan bulkCreate:
+                    return await ApplyBulkCreateAsync(bulkCreate).ConfigureAwait(false);
+                case AccessPlan access:
+                    return await ApplyEditAccessAsync(access).ConfigureAwait(false);
                 default:
                     throw new PilotToolException("Неизвестный план записи");
             }

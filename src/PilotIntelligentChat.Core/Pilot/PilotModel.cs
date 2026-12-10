@@ -211,6 +211,9 @@ namespace PilotIntelligentChat.Core.Pilot
 
         /// <summary>Ответ сервера не дождались: изменение в очереди отправки клиента.</summary>
         Unconfirmed,
+
+        /// <summary>Пачка: часть объектов принята сервером, часть нет (подробности в отчёте).</summary>
+        Partial,
     }
 
     public sealed class WriteOutcome
@@ -219,6 +222,77 @@ namespace PilotIntelligentChat.Core.Pilot
         public string Message { get; set; }
         public Guid? ObjectId { get; set; }
         public long? SettleMs { get; set; }
+
+        /// <summary>Пачка: сколько объектов принято сервером и сколько нет или осталось без ответа.</summary>
+        public int Done { get; set; }
+        public int Failed { get; set; }
+
+        /// <summary>Пачка: что стало с каждым объектом (колонки id, name, result, message). Ядро кладёт отчёт в набор результатов.</summary>
+        public PilotTable Report { get; set; }
+    }
+
+    /// <summary>Массовое изменение объектов: что сделать с каждым из <see cref="Ids"/>.</summary>
+    public sealed class BulkEditRequest
+    {
+        public Guid[] Ids { get; set; } = new Guid[0];
+
+        /// <summary>Атрибут → значение, одинаковое для всех объектов.</summary>
+        public IDictionary<string, string> Values { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>Свои значения у объектов (из колонок набора): перекрывают <see cref="Values"/>.</summary>
+        public IDictionary<Guid, IDictionary<string, string>> PerObject { get; set; }
+
+        /// <summary>Название нового состояния (workflow).</summary>
+        public string State { get; set; }
+
+        public Guid? MoveTo { get; set; }
+        public bool Delete { get; set; }
+        public bool Restore { get; set; }
+        public bool? Secret { get; set; }
+
+        /// <summary>Объекты с ошибкой в значениях пропустить, а не отменять всё.</summary>
+        public bool SkipInvalid { get; set; }
+    }
+
+    public sealed class BulkCreateRow
+    {
+        public Guid? ParentId { get; set; }
+        public IDictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>();
+    }
+
+    public sealed class BulkCreateRequest
+    {
+        public string TypeName { get; set; }
+        public List<BulkCreateRow> Rows { get; set; } = new List<BulkCreateRow>();
+        public bool SkipInvalid { get; set; }
+    }
+
+    public sealed class AccessGrant
+    {
+        /// <summary>Название или id подразделения или должности.</summary>
+        public string Who { get; set; }
+
+        /// <summary>Имя уровня доступа (View, ViewEdit, Full…).</summary>
+        public string Level { get; set; }
+
+        /// <summary>Allow или Deny; пусто: Allow.</summary>
+        public string Type { get; set; }
+
+        /// <summary>None, InheritUntilSecret или InheritWholeSubtree; пусто: InheritWholeSubtree.</summary>
+        public string Inheritance { get; set; }
+
+        public DateTime? Until { get; set; }
+    }
+
+    public sealed class AccessRequest
+    {
+        public Guid[] Ids { get; set; } = new Guid[0];
+        public List<AccessGrant> Add { get; set; } = new List<AccessGrant>();
+
+        /// <summary>Убрать собственные записи прав этих подразделений и должностей.</summary>
+        public string[] Remove { get; set; } = new string[0];
+
+        public bool RemoveAll { get; set; }
     }
 
     /// <summary>
@@ -258,6 +332,12 @@ namespace PilotIntelligentChat.Core.Pilot
 
         Task<PilotTable> GetHistoryAsync(Guid[] ids, int max, CancellationToken cancellation);
         Task<PilotTable> GetAccessAsync(Guid id, CancellationToken cancellation);
+
+        // ---- запись пачками: план для карточки подтверждения, исполнение в ApplyAsync ----
+
+        Task<WritePlan> PlanBulkEditAsync(BulkEditRequest request, CancellationToken cancellation);
+        Task<WritePlan> PlanBulkCreateAsync(BulkCreateRequest request, CancellationToken cancellation);
+        Task<WritePlan> PlanEditAccessAsync(AccessRequest request, CancellationToken cancellation);
         Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken cancellation);
     }
 }

@@ -210,6 +210,34 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         public Task<PilotTable> GetAccessAsync(Guid id, CancellationToken c) => Batch("access", "access:" + id);
+
+        public BulkEditRequest LastEdit { get; private set; }
+        public BulkCreateRequest LastCreate { get; private set; }
+        public AccessRequest LastAccess { get; private set; }
+
+        /// <summary>Что вернёт ApplyAsync для плана пачки; по умолчанию все приняты.</summary>
+        public Func<object, WriteOutcome> BulkApply { get; set; }
+
+        public Task<WritePlan> PlanBulkEditAsync(BulkEditRequest request, CancellationToken c)
+        {
+            LastEdit = request;
+            Calls.Add("plan_bulk_edit:" + request.Ids.Length);
+            return Task.FromResult(new WritePlan { Title = "Изменить объекты: " + request.Ids.Length, Lines = new[] { "Объектов: " + request.Ids.Length }, State = request });
+        }
+
+        public Task<WritePlan> PlanBulkCreateAsync(BulkCreateRequest request, CancellationToken c)
+        {
+            LastCreate = request;
+            Calls.Add("plan_bulk_create:" + request.Rows.Count);
+            return Task.FromResult(new WritePlan { Title = "Создать объекты: " + request.Rows.Count, Lines = new[] { "Тип: " + request.TypeName }, State = request });
+        }
+
+        public Task<WritePlan> PlanEditAccessAsync(AccessRequest request, CancellationToken c)
+        {
+            LastAccess = request;
+            Calls.Add("plan_access:" + request.Ids.Length);
+            return Task.FromResult(new WritePlan { Title = "Изменить права", Lines = new[] { "Объектов: " + request.Ids.Length }, State = request });
+        }
         public Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken c) => Batch("relations", "relations:" + id);
 
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)
@@ -243,7 +271,9 @@ namespace PilotIntelligentChat.Core.Tests
 
         public Task<WriteOutcome> ApplyAsync(WritePlan plan, CancellationToken c)
         {
-            Calls.Add("apply:" + plan.State);
+            Calls.Add("apply:" + (plan.State is string ? plan.State : plan.State.GetType().Name));
+            if (BulkApply != null && !(plan.State is string))
+                return Task.FromResult(BulkApply(plan.State));
             return Task.FromResult(Outcome);
         }
 

@@ -130,6 +130,9 @@ namespace PilotIntelligentChat.Core.Pilot
                     ["attributes"] = new JObject { ["type"] = "object", ["description"] = "Значения атрибутов: имя из get_type и значение", ["additionalProperties"] = new JObject { ["type"] = "string" } },
                 }, "parentId", "type"),
                 (args, ct) => WriteAsync(() => _gateway.PlanCreateObjectAsync(GuidArg(args, "parentId"), Required(args, "type"), Attributes(args), ct), "create_object", ct));
+
+            foreach (var entry in BulkEntries(g))
+                yield return entry;
         }
 
         // ---- поиск и пачки ----

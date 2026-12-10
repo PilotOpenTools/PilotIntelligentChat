@@ -103,9 +103,12 @@ namespace PilotIntelligentChat.Core.Pilot
             new ToolEntry { Group = group, Definition = new McpToolDefinition(name, description, schema, false), Handler = handler };
 
         /// <summary>План → карточка подтверждения в клиенте → исполнение → ожидание ответа сервера.</summary>
-        private async Task<McpToolResult> WriteAsync(Func<Task<WritePlan>> plan, string tool, CancellationToken ct)
+        private async Task<McpToolResult> WriteAsync(Func<Task<WritePlan>> plan, string tool, CancellationToken ct, bool dryRun = false)
         {
             var prepared = await plan().ConfigureAwait(false);
+            if (dryRun)
+                return McpToolResult.Ok(new { dryRun = true, title = prepared.Title, willShowUser = prepared.Lines, hint = "Ничего не изменено. Повтори вызов без dryRun, чтобы пользователь увидел карточку и подтвердил." });
+
             var decision = await _confirmations.RequestAsync(
                 new ConfirmationRequest { Title = prepared.Title, Lines = prepared.Lines }, _confirmTimeout, ct).ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool, decision = decision.ToString() });
@@ -125,6 +128,8 @@ namespace PilotIntelligentChat.Core.Pilot
                 return McpToolResult.Error(ReadOnlyRefusal + " Изменение не выполнено.");
 
             var outcome = await _gateway.ApplyAsync(prepared, ct).ConfigureAwait(false);
+            if (outcome.Report != null)
+                return BulkResult(outcome);
             switch (outcome.Status)
             {
                 case WriteStatus.Synchronized:
@@ -134,6 +139,26 @@ namespace PilotIntelligentChat.Core.Pilot
                 default:
                     return McpToolResult.Ok(new { applied = (bool?)null, objectId = outcome.ObjectId, message = outcome.Message ?? "Сервер не подтвердил запись вовремя; изменение в очереди отправки клиента." });
             }
+        }
+
+        /// <summary>Итог пачки: сколько принято и сколько нет, подробный отчёт набором (для проверки и выгрузки).</summary>
+        private static McpToolResult BulkResult(WriteOutcome outcome)
+        {
+            var failedRows = outcome.Report.Rows.Where(r => Cells.Text(r[2]) != "ok").Take(15).ToList();
+            var answer = new JObject
+            {
+                ["applied"] = outcome.Status == WriteStatus.Synchronized ? (JToken)true : outcome.Status == WriteStatus.Rejected ? false : JValue.CreateNull(),
+                ["done"] = outcome.Done,
+                ["failed"] = outcome.Failed,
+            };
+            if (!string.IsNullOrEmpty(outcome.Message))
+                answer["message"] = outcome.Message;
+            if (failedRows.Count > 0)
+                answer["problems"] = DataSetPublisher.Page(null, outcome.Report.Columns, failedRows, 0, outcome.Failed);
+            if (outcome.Report.Rows.Count > 0)
+                answer["report"] = DataSetPublisher.Publish(outcome.Report.Columns, outcome.Report.Rows, "Отчёт о записи", 5);
+            var json = answer.ToString(Newtonsoft.Json.Formatting.None);
+            return outcome.Status == WriteStatus.Rejected ? McpToolResult.Error(json) : McpToolResult.Ok(json);
         }
 
         // ---- разбор аргументов ----
