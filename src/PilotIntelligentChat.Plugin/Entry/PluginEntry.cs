@@ -1,0 +1,59 @@
+using System.ComponentModel.Composition;
+using Ascon.Pilot.SDK;
+using Ascon.Pilot.SDK.Menu;
+using Ascon.Pilot.SDK.Toolbar;
+using PilotIntelligentChat.Plugin.Hosting;
+using PilotIntelligentChat.Plugin.Ui;
+
+namespace PilotIntelligentChat.Plugin.Entry
+{
+    /// <summary>Точка входа модуля: главное меню создаётся при старте клиента, поэтому хост поднимается вместе с ним.</summary>
+    [Export(typeof(IMenu<MainViewContext>))]
+    public sealed class ChatMainMenu : IMenu<MainViewContext>
+    {
+        [ImportingConstructor]
+        public ChatMainMenu(IObjectsRepository repository,
+            ITabServiceProvider tabs,
+            [Import(AllowDefault = true)] ISearchService search,
+            [Import(AllowDefault = true)] IObjectModifier modifier,
+            [Import(AllowDefault = true)] IClientInfo clientInfo)
+        {
+            ChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo);
+        }
+
+        public void Build(IMenuBuilder builder, MainViewContext context)
+        {
+            builder.AddItem(UiIds.MenuOpen, builder.Count).WithHeader("Чат с ИИ");
+        }
+
+        public void OnMenuItemClick(string name, MainViewContext context)
+        {
+            if (name == UiIds.MenuOpen)
+                ChatHost.Current?.OpenChat();
+        }
+    }
+
+    /// <summary>
+    /// Отдельного сервиса выделения в SDK нет: панель инструментов и контекстное меню обозревателя перестраиваются при смене выделения,
+    /// поэтому выбранные объекты запоминаются в их Build.
+    /// </summary>
+    [Export(typeof(IToolbar<ObjectsViewContext>))]
+    public sealed class SelectionToolbar : IToolbar<ObjectsViewContext>
+    {
+        public void Build(IToolbarBuilder builder, ObjectsViewContext context) => ChatHost.Current?.Selection.Update(context, "панель инструментов");
+
+        public void OnToolbarItemClick(string name, ObjectsViewContext context)
+        {
+        }
+    }
+
+    [Export(typeof(IMenu<ObjectsViewContext>))]
+    public sealed class SelectionContextMenu : IMenu<ObjectsViewContext>
+    {
+        public void Build(IMenuBuilder builder, ObjectsViewContext context) => ChatHost.Current?.Selection.Update(context, "контекстное меню");
+
+        public void OnMenuItemClick(string name, ObjectsViewContext context)
+        {
+        }
+    }
+}

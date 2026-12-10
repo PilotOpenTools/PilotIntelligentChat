@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{8DF3F5DA-139E-4CB4-A827-A5B60524ED1D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PilotIntelligentChat.Core", "src\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj", "{CE8D3654-C655-44F4-BD42-E927AACEC251}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PilotIntelligentChat.Bridge", "src\PilotIntelligentChat.Bridge\PilotIntelligentChat.Bridge.csproj", "{B2A98511-F7EE-41A6-BCBC-BC8D576B7620}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PilotIntelligentChat.Plugin", "src\PilotIntelligentChat.Plugin\PilotIntelligentChat.Plugin.csproj", "{F57BEE88-5658-4207-8305-73E717306551}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{465349E5-41AC-4E5D-8133-368A02489560}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PilotIntelligentChat.Core.Tests", "tests\PilotIntelligentChat.Core.Tests\PilotIntelligentChat.Core.Tests.csproj", "{365D7F8F-D8D5-4AB7-86BD-BC7732DCEEEA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PilotIntelligentChat.FakeEngine", "tests\PilotIntelligentChat.FakeEngine\PilotIntelligentChat.FakeEngine.csproj", "{453786C1-2879-4D6E-A08E-F1A73B9B827B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CE8D3654-C655-44F4-BD42-E927AACEC251}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CE8D3654-C655-44F4-BD42-E927AACEC251}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CE8D3654-C655-44F4-BD42-E927AACEC251}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CE8D3654-C655-44F4-BD42-E927AACEC251}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B2A98511-F7EE-41A6-BCBC-BC8D576B7620}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B2A98511-F7EE-41A6-BCBC-BC8D576B7620}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B2A98511-F7EE-41A6-BCBC-BC8D576B7620}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B2A98511-F7EE-41A6-BCBC-BC8D576B7620}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F57BEE88-5658-4207-8305-73E717306551}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F57BEE88-5658-4207-8305-73E717306551}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F57BEE88-5658-4207-8305-73E717306551}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F57BEE88-5658-4207-8305-73E717306551}.Release|Any CPU.Build.0 = Release|Any CPU
+		{365D7F8F-D8D5-4AB7-86BD-BC7732DCEEEA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{365D7F8F-D8D5-4AB7-86BD-BC7732DCEEEA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{365D7F8F-D8D5-4AB7-86BD-BC7732DCEEEA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{365D7F8F-D8D5-4AB7-86BD-BC7732DCEEEA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{453786C1-2879-4D6E-A08E-F1A73B9B827B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{453786C1-2879-4D6E-A08E-F1A73B9B827B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{453786C1-2879-4D6E-A08E-F1A73B9B827B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{453786C1-2879-4D6E-A08E-F1A73B9B827B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{CE8D3654-C655-44F4-BD42-E927AACEC251} = {8DF3F5DA-139E-4CB4-A827-A5B60524ED1D}
+		{B2A98511-F7EE-41A6-BCBC-BC8D576B7620} = {8DF3F5DA-139E-4CB4-A827-A5B60524ED1D}
+		{F57BEE88-5658-4207-8305-73E717306551} = {8DF3F5DA-139E-4CB4-A827-A5B60524ED1D}
+		{365D7F8F-D8D5-4AB7-86BD-BC7732DCEEEA} = {465349E5-41AC-4E5D-8133-368A02489560}
+		{453786C1-2879-4D6E-A08E-F1A73B9B827B} = {465349E5-41AC-4E5D-8133-368A02489560}
+	EndGlobalSection
+EndGlobal

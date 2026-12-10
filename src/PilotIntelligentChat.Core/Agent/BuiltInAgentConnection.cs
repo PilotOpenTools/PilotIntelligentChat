@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using PilotIntelligentChat.Core.Chat;
+using PilotIntelligentChat.Core.Mcp;
+using PilotIntelligentChat.Core.Settings;
+
+namespace PilotIntelligentChat.Core.Agent
+{
+    /// <summary>
+    /// Встроенный агент: цикл «запрос к модели → вызовы инструментов Pilot → ответ» целиком внутри процесса клиента.
+    /// Не запускает внешних программ: модель вызывается по HTTP (OpenAI-совместимый API), инструменты Pilot вызываются прямо в коде модуля,
+    /// без моста и канала. Запись по-прежнему идёт только через карточку подтверждения в клиенте (внутри инструментов).
+    /// </summary>
+    public sealed class BuiltInAgentConnection : IAgentConnection
+    {
+        public const string DisplayNameText = "Встроенный агент";
+        private const int MaxToolResultChars = 40000;
+        private const string TrimmedStub = "[результат удалён из истории для экономии контекста; вызови инструмент снова, если он нужен]";
+
+        private readonly OpenAiChatClient _client;
+        private readonly IMcpToolProvider _tools;
+        private readonly IChatSink _sink;
+        private readonly BuiltInAgentSettings _settings;
+        private readonly string _model;
+        private readonly string _systemPrompt;
+        private readonly Action<string, object> _log;
+        private readonly List<JObject> _history = new List<JObject>();
+        private readonly object _gate = new object();
+        private bool _started;
+
+        public BuiltInAgentConnection(HttpClient http, BuiltInAgentSettings settings, string model, string systemPrompt,
+            IMcpToolProvider tools, IChatSink sink, Action<string, object> log = null)
+        {
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            _client = new OpenAiChatClient(http, settings);
+            _tools = tools ?? throw new ArgumentNullException(nameof(tools));
+            _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+            _model = (model ?? "").Trim();
+            _systemPrompt = systemPrompt;
+            _log = log;
+        }
+
+        public string DisplayName => DisplayNameText;
+
+        public bool IsStarted => _started;
+
+        public Task StartAsync(CancellationToken cancellation)
+        {
+            // Сети здесь нет: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
+            OpenAiChatClient.EndpointOf(_settings.BaseUrl);
+            if (_model.Length == 0)
+                throw new AgentException("Не указана модель. Откройте настройки чата и введите имя модели, например gpt-4.1 или deepseek-chat.");
+            _started = true;
+            return Task.CompletedTask;
+        }
+
+        public void Cancel()
+        {
+            // Отмена приходит через токен хода: у встроенного агента нечего посылать отдельно.
+        }
+
+        public void Stop()
+        {
+            lock (_gate)
+                _history.Clear();
+            _started = false;
+        }
+
+        public string Diagnostics() => "";
+
+        public void Dispose() => Stop();
+
+        public async Task<string> PromptAsync(string text, CancellationToken cancellation)
+        {
+            List<JObject> turn;
+            lock (_gate)
+            {
+                turn = new List<JObject>();
+                _history.Add(Message("user", text));
+            }
+
+            var startCount = _history.Count - 1;
+            var maxRounds = Math.Max(1, _settings.MaxToolRounds);
+            try
+            {
+                for (var round = 1; round <= maxRounds; round++)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    TrimHistory();
+
+                    var messages = BuildRequest();
+                    var tools = _tools.ListTools().Select(ToOpenAiTool).ToList();
+                    var response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+
+                    var assistant = Message("assistant", string.IsNullOrEmpty(response.Content) ? null : response.Content);
+                    if (!string.IsNullOrEmpty(response.Reasoning))
+                        assistant["reasoning_content"] = response.Reasoning; // провайдеры, которые присылают рассуждения, ждут их обратно вместе с вызовами инструментов
+                    if (response.ToolCalls.Count > 0)
+                    {
+                        assistant["tool_calls"] = new JArray(response.ToolCalls.Select((call, i) => new JObject
+                        {
+                            ["id"] = CallId(call, round, i),
+                            ["type"] = "function",
+                            ["function"] = new JObject { ["name"] = call.Name, ["arguments"] = string.IsNullOrWhiteSpace(call.Arguments) ? "{}" : call.Arguments },
+                        }));
+                    }
+                    lock (_gate)
+                        _history.Add(assistant);
+
+                    if (response.ToolCalls.Count == 0)
+                        return StopReason(response.FinishReason);
+
+                    for (var i = 0; i < response.ToolCalls.Count; i++)
+                    {
+                        var call = response.ToolCalls[i];
+                        var id = CallId(call, round, i);
+                        var result = await RunToolAsync(id, call, cancellation).ConfigureAwait(false);
+                        lock (_gate)
+                            _history.Add(new JObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = result });
+                    }
+                }
+
+                _sink.Notice("Достигнут предел шагов за один ответ (" + maxRounds + "). Напишите «продолжай», если нужно двигаться дальше.");
+                return "max_turn_requests";
+            }
+            catch (OperationCanceledException)
+            {
+                RollBack(startCount, text, "[ответ прерван пользователем]");
+                throw;
+            }
+            catch (AgentException)
+            {
+                RollBack(startCount, null, null);
+                throw;
+            }
+        }
+
+        /// <summary>Выбрасывает недописанный ход: вызовы инструментов без результатов сломали бы следующий запрос.</summary>
+        private void RollBack(int startCount, string userText, string assistantNote)
+        {
+            lock (_gate)
+            {
+                while (_history.Count > startCount)
+                    _history.RemoveAt(_history.Count - 1);
+                if (userText != null)
+                {
+                    _history.Add(Message("user", userText));
+                    _history.Add(Message("assistant", assistantNote));
+                }
+            }
+        }
+
+        private async Task<string> RunToolAsync(string id, ModelToolCall call, CancellationToken cancellation)
+        {
+            var title = ChatPrompts.McpServerName + ": " + call.Name;
+            _sink.ToolActivity(id, title, "in_progress");
+
+            JObject arguments;
+            try
+            {
+                arguments = string.IsNullOrWhiteSpace(call.Arguments) ? new JObject() : JObject.Parse(call.Arguments);
+            }
+            catch (JsonException)
+            {
+                _sink.ToolActivity(id, title, "failed");
+                return "Ошибка: аргументы инструмента не являются корректным JSON. Повтори вызов с правильными аргументами.";
+            }
+
+            McpToolResult result;
+            try
+            {
+                result = await _tools.CallAsync(call.Name, arguments, cancellation).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke("tool-exception", new { call.Name, ex.Message });
+                _sink.ToolActivity(id, title, "failed");
+                return "Ошибка инструмента " + call.Name + ": " + ex.Message;
+            }
+
+            _sink.ToolActivity(id, title, result.IsError ? "failed" : "completed");
+            var text = result.Text ?? "";
+            return text.Length <= MaxToolResultChars
+                ? text
+                : text.Substring(0, MaxToolResultChars) + "\n…[ответ обрезан: показано " + MaxToolResultChars + " из " + text.Length + " символов; уточни запрос]";
+        }
+
+        private List<JObject> BuildRequest()
+        {
+            var messages = new List<JObject>();
+            if (!string.IsNullOrWhiteSpace(_systemPrompt))
+                messages.Add(Message("system", _systemPrompt));
+            lock (_gate)
+                messages.AddRange(_history);
+            return messages;
+        }
+
+        /// <summary>
+        /// Держит историю в пределах ContextLimitChars: сначала вычищает старые результаты инструментов,
+        /// затем выбрасывает самые старые ходы целиком. Последний ход не трогается.
+        /// </summary>
+        private void TrimHistory()
+        {
+            var limit = Math.Max(20000, _settings.ContextLimitChars);
+            lock (_gate)
+            {
+                if (SizeOf(_history) <= limit)
+                    return;
+
+                var lastUser = LastUserIndex();
+                for (var i = 0; i < lastUser && SizeOf(_history) > limit; i++)
+                {
+                    if ((string)_history[i]["role"] == "tool" && ((string)_history[i]["content"] ?? "").Length > TrimmedStub.Length)
+                        _history[i]["content"] = TrimmedStub;
+                }
+
+                while (SizeOf(_history) > limit)
+                {
+                    lastUser = LastUserIndex();
+                    var next = NextUserIndex(1);
+                    if (next < 0 || next > lastUser)
+                        break; // остался только последний ход
+                    _history.RemoveRange(0, next);
+                    _log?.Invoke("history-trimmed", new { removed = next });
+                }
+            }
+        }
+
+        private int LastUserIndex()
+        {
+            for (var i = _history.Count - 1; i >= 0; i--)
+            {
+                if ((string)_history[i]["role"] == "user")
+                    return i;
+            }
+            return 0;
+        }
+
+        private int NextUserIndex(int from)
+        {
+            for (var i = from; i < _history.Count; i++)
+            {
+                if ((string)_history[i]["role"] == "user")
+                    return i;
+            }
+            return -1;
+        }
+
+        private static long SizeOf(IEnumerable<JObject> messages) =>
+            messages.Sum(m => (long)((string)m["content"] ?? "").Length + (m["tool_calls"]?.ToString(Formatting.None).Length ?? 0) + ((string)m["reasoning_content"] ?? "").Length + 20);
+
+        private static JObject Message(string role, string content) => new JObject { ["role"] = role, ["content"] = content };
+
+        private static string CallId(ModelToolCall call, int round, int index) =>
+            string.IsNullOrEmpty(call.Id) ? "call_" + round + "_" + index : call.Id;
+
+        private static string StopReason(string finish)
+        {
+            switch (finish)
+            {
+                case "length": return "max_tokens";
+                case "content_filter": return "refusal";
+                default: return "end_turn";
+            }
+        }
+
+        private static JObject ToOpenAiTool(McpToolDefinition tool) => new JObject
+        {
+            ["type"] = "function",
+            ["function"] = new JObject
+            {
+                ["name"] = tool.Name,
+                ["description"] = tool.Description,
+                ["parameters"] = tool.InputSchema.DeepClone(),
+            },
+        };
+    }
+}

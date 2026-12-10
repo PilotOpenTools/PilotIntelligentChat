@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Ядро без зависимостей от Pilot SDK и WPF: собирается и тестируется где угодно.
+       В модуль клиента (net48) попадает исходниками, чтобы в папке модуля остался один *.ext2.dll. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>PilotIntelligentChat.Core</RootNamespace>
+    <AssemblyName>PilotIntelligentChat.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>

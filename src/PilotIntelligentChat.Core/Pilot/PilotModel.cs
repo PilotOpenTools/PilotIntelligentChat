@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace PilotIntelligentChat.Core.Pilot
+{
+    /// <summary>Ошибка, текст которой безопасно показать модели и пользователю («объект не найден», «нет такого атрибута»).</summary>
+    public sealed class PilotToolException : Exception
+    {
+        public PilotToolException(string message) : base(message)
+        {
+        }
+    }
+
+    public sealed class PilotUser
+    {
+        public Guid Id { get; set; }
+        public string Login { get; set; }
+        public string Name { get; set; }
+        public bool IsAdmin { get; set; }
+        public string[] Positions { get; set; }
+        public Guid DatabaseId { get; set; }
+    }
+
+    public sealed class ObjectBrief
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public string Type { get; set; }
+
+        /// <summary>Объект не существует или к нему нет доступа.</summary>
+        public bool? Missing { get; set; }
+    }
+
+    public sealed class SearchOutcome
+    {
+        public int Total { get; set; }
+
+        /// <summary>Remote — ответ сервера, Local — только локальный кэш клиента (сервер не ответил вовремя).</summary>
+        public string Kind { get; set; }
+
+        public ObjectBrief[] Items { get; set; }
+    }
+
+    public sealed class ChildrenOutcome
+    {
+        public int Total { get; set; }
+        public ObjectBrief[] Items { get; set; }
+    }
+
+    public sealed class FileInfoDto
+    {
+        public string Name { get; set; }
+        public long Size { get; set; }
+    }
+
+    public sealed class ObjectDetails
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public string Type { get; set; }
+        public string TypeTitle { get; set; }
+        public Guid ParentId { get; set; }
+        public int Children { get; set; }
+        public string Created { get; set; }
+        public string Creator { get; set; }
+        public string Modified { get; set; }
+        public string ModifiedBy { get; set; }
+        public string State { get; set; }
+        public string Sync { get; set; }
+        public IDictionary<string, object> Attributes { get; set; }
+        public FileInfoDto[] Files { get; set; }
+    }
+
+    public sealed class AttributeInfo
+    {
+        public string Name { get; set; }
+        public string Title { get; set; }
+        public string Type { get; set; }
+        public bool Obligatory { get; set; }
+        public bool Service { get; set; }
+    }
+
+    public sealed class TypeInfo
+    {
+        public string Name { get; set; }
+        public string Title { get; set; }
+        public AttributeInfo[] Attributes { get; set; }
+    }
+
+    public sealed class TypeBrief
+    {
+        public string Name { get; set; }
+        public string Title { get; set; }
+    }
+
+    public sealed class SelectedObject
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public string Type { get; set; }
+    }
+
+    public sealed class SelectionInfo
+    {
+        public string ActiveTab { get; set; }
+        public SelectedObject[] Selected { get; set; }
+
+        /// <summary>Откуда взято выделение (панель инструментов, контекстное меню) и когда: в SDK нет сервиса выделения.</summary>
+        public string Source { get; set; }
+
+        public string CapturedAt { get; set; }
+    }
+
+    /// <summary>Подготовленная запись: проверенные данные для карточки подтверждения и исполнения.</summary>
+    public sealed class WritePlan
+    {
+        /// <summary>Заголовок карточки, например «Изменить атрибут».</summary>
+        public string Title { get; set; }
+
+        /// <summary>Строки карточки: что именно изменится.</summary>
+        public string[] Lines { get; set; }
+
+        /// <summary>Данные шлюза для исполнения (типизированное значение и т.п.). Ядро их не разбирает.</summary>
+        public object State { get; set; }
+    }
+
+    public enum WriteStatus
+    {
+        /// <summary>Сервер принял изменение.</summary>
+        Synchronized,
+
+        /// <summary>Сервер отклонил изменение; оно осталось в очереди клиента.</summary>
+        Rejected,
+
+        /// <summary>Ответ сервера не дождались: изменение в очереди отправки клиента.</summary>
+        Unconfirmed,
+    }
+
+    public sealed class WriteOutcome
+    {
+        public WriteStatus Status { get; set; }
+        public string Message { get; set; }
+        public Guid? ObjectId { get; set; }
+        public long? SettleMs { get; set; }
+    }
+
+    /// <summary>
+    /// Доступ к данным Pilot. Реализация в модуле клиента работает на Ascon.Pilot.SDK от имени вошедшего пользователя;
+    /// в тестах подставляется заглушка. Все методы могут выбрасывать <see cref="PilotToolException"/>.
+    /// </summary>
+    public interface IPilotGateway
+    {
+        Task<PilotUser> GetCurrentUserAsync(CancellationToken cancellation);
+        Task<SearchOutcome> SearchAsync(string query, string typeName, int max, CancellationToken cancellation);
+        Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken cancellation);
+        Task<ChildrenOutcome> GetChildrenAsync(Guid id, int max, CancellationToken cancellation);
+        Task<ObjectBrief[]> GetPathAsync(Guid id, CancellationToken cancellation);
+        Task<SelectionInfo> GetSelectionAsync(CancellationToken cancellation);
+        Task<TypeInfo> GetTypeAsync(string name, CancellationToken cancellation);
+        Task<TypeBrief[]> ListTypesAsync(CancellationToken cancellation);
+
+        Task<WritePlan> PlanSetAttributeAsync(Guid id, string attribute, string value, CancellationToken cancellation);
+        Task<WriteOutcome> ApplyAsync(WritePlan plan, CancellationToken cancellation);
+        Task<WritePlan> PlanCreateObjectAsync(Guid parentId, string typeName, IDictionary<string, string> attributes, CancellationToken cancellation);
+    }
+
+    public enum ConfirmationDecision
+    {
+        Approved,
+        Rejected,
+        TimedOut,
+        Cancelled,
+    }
+
+    public sealed class ConfirmationRequest
+    {
+        public string Title { get; set; }
+        public string[] Lines { get; set; }
+    }
+
+    /// <summary>Карточка подтверждения в окне клиента Pilot. Не зависит от того, что показывает движок агента.</summary>
+    public interface IConfirmationService
+    {
+        Task<ConfirmationDecision> RequestAsync(ConfirmationRequest request, TimeSpan timeout, CancellationToken cancellation);
+    }
+}

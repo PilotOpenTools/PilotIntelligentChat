@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Сборка и тесты (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Сборка
+        run: dotnet build PilotIntelligentChat.sln -c Release -nologo -warnaserror
+
+      - name: Тесты
+        run: dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
+
+      - name: Пакет модуля
+        shell: pwsh
+        run: |
+          $out = "src/PilotIntelligentChat.Plugin/bin/Release/net48"
+          $pkg = "package/PilotIntelligentChat"
+          New-Item -ItemType Directory -Force -Path "$pkg/bridge" | Out-Null
+          Copy-Item "$out/PilotIntelligentChat.ext2.dll" $pkg
+          Copy-Item "$out/PilotIntelligentChat.ext2.pdb" $pkg -ErrorAction SilentlyContinue
+          Copy-Item "$out/bridge/*" "$pkg/bridge"
+          Copy-Item LICENSE $pkg
+          Get-ChildItem -Recurse $pkg | Select-Object FullName, Length | Format-Table -AutoSize
+          Compress-Archive -Path $pkg -DestinationPath "PilotIntelligentChat-module.zip" -Force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PilotIntelligentChat-module
+          path: PilotIntelligentChat-module.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: "**/tests.trx"
+          if-no-files-found: ignore

@@ -1,0 +1,452 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Ascon.Pilot.SDK;
+using PilotIntelligentChat.Core.Pilot;
+
+namespace PilotIntelligentChat.Plugin.Pilot
+{
+    /// <summary>
+    /// Доступ к данным Pilot через Ascon.Pilot.SDK от имени пользователя, вошедшего в клиент: отдельного входа, пароля и второй сессии нет.
+    /// Все вызовы SDK идут через UI-поток клиента (объекты SDK привязаны к его Dispatcher; из фоновых потоков часть вызовов падает).
+    /// Ответы сервера ждём подписками SubscribeObjects2/Search2 с таймаутами.
+    /// </summary>
+    internal sealed class PilotGateway : IPilotGateway
+    {
+        private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(30);
+
+        private readonly IObjectsRepository _repository;
+        private readonly ISearchService _search;
+        private readonly IObjectModifier _modifier;
+        private readonly ITabServiceProvider _tabs;
+        private readonly Dispatcher _ui;
+        private readonly SelectionState _selection;
+        private readonly Action<string, object> _log;
+
+        public PilotGateway(IObjectsRepository repository, ISearchService search, IObjectModifier modifier, ITabServiceProvider tabs,
+            Dispatcher ui, SelectionState selection, Action<string, object> log)
+        {
+            _repository = repository;
+            _search = search;
+            _modifier = modifier;
+            _tabs = tabs;
+            _ui = ui;
+            _selection = selection;
+            _log = log;
+        }
+
+        // ---- чтение ----
+
+        public Task<PilotUser> GetCurrentUserAsync(CancellationToken cancellation) => OnUi(() =>
+        {
+            var person = _repository.GetCurrentPerson();
+            return new PilotUser
+            {
+                Id = Guid.Empty,
+                Login = person.Login,
+                Name = person.DisplayName,
+                IsAdmin = person.IsAdmin,
+                Positions = person.Positions.Select(p => _repository.GetOrganisationUnit(p.Position)?.Title).Where(t => t != null).ToArray(),
+                DatabaseId = _repository.GetDatabaseId(),
+            };
+        });
+
+        public async Task<SearchOutcome> SearchAsync(string query, string typeName, int max, CancellationToken cancellation)
+        {
+            if (_search == null)
+                throw new PilotToolException("Поиск недоступен в этом клиенте");
+
+            var builder = await OnUi(() =>
+            {
+                var qb = _search.GetObjectQueryBuilder()
+                    .Must(ObjectFields.AllText.Be(query))
+                    .Must(ObjectFields.ObjectState.BeAnyOf(new[] { ObjectState.Alive }))
+                    .MaxResults(max);
+                if (!string.IsNullOrWhiteSpace(typeName))
+                    qb = qb.Must(ObjectFields.TypeId.Be(FindType(typeName).Id));
+                return qb;
+            }).ConfigureAwait(false);
+
+            // Поиск сначала отвечает из локального кэша, затем сервером: ждём ответ сервера, иначе берём последний локальный.
+            ISearchResult remote = null, local = null;
+            var finished = await ObservableWait.RunAsync<ISearchResult>(_ui, () => _search.Search2(builder), r =>
+            {
+                if (r == null)
+                    return false;
+                if (r.Kind == SearchResultKind.Remote)
+                {
+                    remote = r;
+                    return true;
+                }
+                local = r;
+                return false;
+            }, SearchTimeout).ConfigureAwait(false);
+
+            var chosen = remote ?? local;
+            if (chosen == null)
+                throw new PilotToolException(finished ? "Поиск завершился без результата" : "Pilot не ответил на поиск за " + (int)SearchTimeout.TotalSeconds + " с");
+
+            var ids = chosen.Result.Take(max).ToArray();
+            var loaded = await LoadAsync(ids).ConfigureAwait(false);
+            var items = await OnUi(() => ids.Where(loaded.ContainsKey).Select(id => Brief(loaded[id])).ToArray()).ConfigureAwait(false);
+            return new SearchOutcome { Total = (int)Math.Min(int.MaxValue, chosen.Total), Kind = chosen.Kind.ToString(), Items = items };
+        }
+
+        public async Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken cancellation)
+        {
+            var obj = await LoadOneAsync(id).ConfigureAwait(false);
+            return await OnUi(() => Describe(obj)).ConfigureAwait(false);
+        }
+
+        public async Task<ChildrenOutcome> GetChildrenAsync(Guid id, int max, CancellationToken cancellation)
+        {
+            var parent = await LoadOneAsync(id).ConfigureAwait(false);
+            var ids = parent.Children.Take(max).ToArray();
+            var loaded = await LoadAsync(ids).ConfigureAwait(false);
+            var items = await OnUi(() => ids.Where(loaded.ContainsKey).Select(child => Brief(loaded[child])).ToArray()).ConfigureAwait(false);
+            return new ChildrenOutcome { Total = parent.Children.Count, Items = items };
+        }
+
+        public async Task<ObjectBrief[]> GetPathAsync(Guid id, CancellationToken cancellation)
+        {
+            var chain = new List<ObjectBrief>();
+            for (var level = 0; level < 40 && id != Guid.Empty; level++)
+            {
+                var obj = await LoadOneAsync(id).ConfigureAwait(false);
+                chain.Add(await OnUi(() => Brief(obj)).ConfigureAwait(false));
+                if (obj.ParentId == obj.Id)
+                    break;
+                id = obj.ParentId;
+            }
+            chain.Reverse();
+            return chain.ToArray();
+        }
+
+        public async Task<SelectionInfo> GetSelectionAsync(CancellationToken cancellation)
+        {
+            var activeTab = await OnUi(() => _tabs?.GetActiveTabPageTitle()).ConfigureAwait(false);
+            return _selection.Snapshot(activeTab);
+        }
+
+        public Task<TypeInfo> GetTypeAsync(string name, CancellationToken cancellation) => OnUi(() =>
+        {
+            var type = FindType(name);
+            return new TypeInfo
+            {
+                Name = type.Name,
+                Title = type.Title,
+                Attributes = type.Attributes.OrderBy(a => a.DisplaySortOrder)
+                    .Select(a => new AttributeInfo { Name = a.Name, Title = a.Title, Type = a.Type.ToString(), Obligatory = a.IsObligatory, Service = a.IsService })
+                    .ToArray(),
+            };
+        });
+
+        public Task<TypeBrief[]> ListTypesAsync(CancellationToken cancellation) => OnUi(() =>
+            _repository.GetTypes().Where(t => !string.IsNullOrEmpty(t.Name)).OrderBy(t => t.Name)
+                .Select(t => new TypeBrief { Name = t.Name, Title = t.Title }).ToArray());
+
+        // ---- запись ----
+
+        private sealed class SetPlan
+        {
+            public Guid Id;
+            public string Attribute;
+            public AttributeType Type;
+            public object Value;
+        }
+
+        private sealed class CreatePlan
+        {
+            public Guid NewId;
+            public Guid ParentId;
+            public string TypeName;
+            public List<KeyValuePair<IAttribute, object>> Attributes = new List<KeyValuePair<IAttribute, object>>();
+        }
+
+        public async Task<WritePlan> PlanSetAttributeAsync(Guid id, string attribute, string value, CancellationToken cancellation)
+        {
+            RequireModifier();
+            var obj = await LoadOneAsync(id).ConfigureAwait(false);
+            return await OnUi(() =>
+            {
+                var attr = obj.Type.Attributes.FirstOrDefault(a => a.Name == attribute)
+                           ?? throw new PilotToolException("У типа " + obj.Type.Name + " нет атрибута " + attribute + ". Посмотри get_type.");
+                if (attr.IsService)
+                    throw new PilotToolException("Атрибут " + attribute + " служебный: менять его нельзя.");
+                obj.Attributes.TryGetValue(attribute, out var old);
+                var parsed = Parse(attr.Type, value, attribute);
+                return new WritePlan
+                {
+                    Title = "Изменить атрибут",
+                    Lines = new[]
+                    {
+                        "Объект: «" + obj.DisplayName + "»",
+                        "Атрибут: " + attr.Title + " (" + attr.Name + ")",
+                        "Было: " + Show(old),
+                        "Станет: " + Show(parsed),
+                    },
+                    State = new SetPlan { Id = id, Attribute = attribute, Type = attr.Type, Value = parsed },
+                };
+            }).ConfigureAwait(false);
+        }
+
+        public async Task<WritePlan> PlanCreateObjectAsync(Guid parentId, string typeName, IDictionary<string, string> attributes, CancellationToken cancellation)
+        {
+            RequireModifier();
+            var parent = await LoadOneAsync(parentId).ConfigureAwait(false);
+            return await OnUi(() =>
+            {
+                var type = FindType(typeName);
+                var plan = new CreatePlan { NewId = Guid.NewGuid(), ParentId = parentId, TypeName = type.Name };
+                var lines = new List<string> { "Тип: " + type.Title + " (" + type.Name + ")", "Внутри: «" + parent.DisplayName + "»" };
+                foreach (var pair in attributes)
+                {
+                    var attr = type.Attributes.FirstOrDefault(a => a.Name == pair.Key)
+                               ?? throw new PilotToolException("У типа " + type.Name + " нет атрибута " + pair.Key + ". Посмотри get_type.");
+                    if (attr.IsService)
+                        throw new PilotToolException("Атрибут " + pair.Key + " служебный: задавать его нельзя.");
+                    var parsed = Parse(attr.Type, pair.Value, pair.Key);
+                    plan.Attributes.Add(new KeyValuePair<IAttribute, object>(attr, parsed));
+                    lines.Add(attr.Title + " (" + attr.Name + "): " + Show(parsed));
+                }
+                return new WritePlan { Title = "Создать объект", Lines = lines.ToArray(), State = plan };
+            }).ConfigureAwait(false);
+        }
+
+        public async Task<WriteOutcome> ApplyAsync(WritePlan plan, CancellationToken cancellation)
+        {
+            RequireModifier();
+            switch (plan.State)
+            {
+                case SetPlan set:
+                    return await ApplySetAsync(set).ConfigureAwait(false);
+                case CreatePlan create:
+                    return await ApplyCreateAsync(create).ConfigureAwait(false);
+                default:
+                    throw new PilotToolException("Неизвестный план записи");
+            }
+        }
+
+        private async Task<WriteOutcome> ApplySetAsync(SetPlan plan)
+        {
+            await OnUi(() =>
+            {
+                Modify(m => SetValue(m.EditById(plan.Id), plan.Attribute, plan.Value));
+                return 0;
+            }).ConfigureAwait(false);
+
+            // Apply() возвращается до ответа сервера: ждём, пока объект перестанет быть «ожидает синхронизации».
+            var timer = Stopwatch.StartNew();
+            IDataObject settled = null;
+            await ObservableWait.RunAsync<IDataObject>(_ui, () => _repository.SubscribeObjects2(new[] { plan.Id }), o =>
+            {
+                if (o == null || o.Id != plan.Id || o.State != DataState.Loaded || o.SynchronizationState == SynchronizationState.AwaitingForSynchronization)
+                    return false;
+                o.Attributes.TryGetValue(plan.Attribute, out var now);
+                var done = o.SynchronizationState == SynchronizationState.SynchronizationAborted || Equals(Normalize(now), Normalize(plan.Value));
+                if (done)
+                    settled = o;
+                return done;
+            }, SettleTimeout).ConfigureAwait(false);
+            return Outcome(settled, plan.Id, timer.ElapsedMilliseconds);
+        }
+
+        private async Task<WriteOutcome> ApplyCreateAsync(CreatePlan plan)
+        {
+            await OnUi(() =>
+            {
+                var type = FindType(plan.TypeName);
+                Modify(m =>
+                {
+                    var builder = m.CreateById(plan.NewId, plan.ParentId, type);
+                    foreach (var pair in plan.Attributes)
+                        SetValue(builder, pair.Key.Name, pair.Value);
+                });
+                return 0;
+            }).ConfigureAwait(false);
+
+            var timer = Stopwatch.StartNew();
+            IDataObject settled = null;
+            await ObservableWait.RunAsync<IDataObject>(_ui, () => _repository.SubscribeObjects2(new[] { plan.NewId }), o =>
+            {
+                if (o == null || o.Id != plan.NewId || o.State != DataState.Loaded || o.SynchronizationState == SynchronizationState.AwaitingForSynchronization)
+                    return false;
+                settled = o;
+                return true;
+            }, SettleTimeout).ConfigureAwait(false);
+            return Outcome(settled, plan.NewId, timer.ElapsedMilliseconds);
+        }
+
+        private static WriteOutcome Outcome(IDataObject settled, Guid id, long ms)
+        {
+            if (settled == null)
+                return new WriteOutcome
+                {
+                    Status = WriteStatus.Unconfirmed,
+                    ObjectId = id,
+                    SettleMs = ms,
+                    Message = "Сервер не подтвердил запись за " + (int)SettleTimeout.TotalSeconds + " с; изменение в очереди отправки клиента.",
+                };
+            if (settled.SynchronizationState == SynchronizationState.SynchronizationAborted)
+                return new WriteOutcome
+                {
+                    Status = WriteStatus.Rejected,
+                    ObjectId = id,
+                    SettleMs = ms,
+                    Message = "Сервер Pilot отклонил изменение. Оно осталось в очереди отправки клиента.",
+                };
+            return new WriteOutcome { Status = WriteStatus.Synchronized, ObjectId = id, SettleMs = ms };
+        }
+
+        /// <summary>Очищает накопленное в IObjectModifier, добавляет правку, применяет и снова очищает: чужие правки в очереди не задеваем.</summary>
+        private void Modify(Action<IObjectModifier> edit)
+        {
+            _modifier.Clear();
+            try
+            {
+                edit(_modifier);
+                _modifier.Apply();
+            }
+            finally
+            {
+                _modifier.Clear();
+            }
+        }
+
+        private static void SetValue(IObjectBuilder builder, string name, object value)
+        {
+            switch (value)
+            {
+                case string s: builder.SetAttribute(name, s); break;
+                case long l: builder.SetAttribute(name, l); break;
+                case double d: builder.SetAttribute(name, d); break;
+                case decimal m: builder.SetAttribute(name, m); break;
+                case DateTime dt: builder.SetAttribute(name, dt); break;
+                default: throw new PilotToolException("Этот тип значения модуль не записывает");
+            }
+        }
+
+        private void RequireModifier()
+        {
+            if (_modifier == null)
+                throw new PilotToolException("Запись недоступна в этом клиенте (нет IObjectModifier)");
+        }
+
+        // ---- загрузка объектов ----
+
+        private IType FindType(string name)
+        {
+            // GetType для неизвестного имени возвращает пустой тип (Name = ""), а не null.
+            var type = _repository.GetType(name);
+            if (type == null || string.IsNullOrEmpty(type.Name))
+                throw new PilotToolException("Тип не найден: " + name + ". Посмотри list_types.");
+            return type;
+        }
+
+        private async Task<IDataObject> LoadOneAsync(Guid id)
+        {
+            var loaded = await LoadAsync(new[] { id }).ConfigureAwait(false);
+            if (!loaded.TryGetValue(id, out var obj))
+                throw new PilotToolException("Объект " + id + " не загрузился за " + (int)LoadTimeout.TotalSeconds + " с");
+            if (obj.State == DataState.NonExistent)
+                throw new PilotToolException("Объект " + id + " не существует или к нему нет доступа");
+            return obj;
+        }
+
+        private async Task<Dictionary<Guid, IDataObject>> LoadAsync(Guid[] ids)
+        {
+            var found = new Dictionary<Guid, IDataObject>();
+            if (ids.Length == 0)
+                return found;
+            var pending = new HashSet<Guid>(ids);
+            await ObservableWait.RunAsync<IDataObject>(_ui, () => _repository.SubscribeObjects2(ids), o =>
+            {
+                if (o == null || (o.State != DataState.Loaded && o.State != DataState.NonExistent))
+                    return false;
+                if (pending.Remove(o.Id))
+                    found[o.Id] = o;
+                return pending.Count == 0;
+            }, LoadTimeout).ConfigureAwait(false);
+            return found;
+        }
+
+        private Task<T> OnUi<T>(Func<T> func) => _ui.InvokeAsync(func).Task;
+
+        // ---- представление ----
+
+        private static ObjectBrief Brief(IDataObject o) =>
+            o.State == DataState.NonExistent
+                ? new ObjectBrief { Id = o.Id, Missing = true }
+                : new ObjectBrief { Id = o.Id, Name = o.DisplayName, Type = o.Type?.Name };
+
+        private static ObjectDetails Describe(IDataObject o) => new ObjectDetails
+        {
+            Id = o.Id,
+            Name = o.DisplayName,
+            Type = o.Type?.Name,
+            TypeTitle = o.Type?.Title,
+            ParentId = o.ParentId,
+            Children = o.Children.Count,
+            Created = o.Created.ToString("s"),
+            Creator = o.Creator?.DisplayName,
+            Modified = o.ModifiedDate?.ToString("s"),
+            ModifiedBy = o.ModifiedBy?.DisplayName,
+            State = o.ObjectStateInfo?.State.ToString(),
+            Sync = o.SynchronizationState.ToString(),
+            Attributes = o.Attributes.ToDictionary(kv => kv.Key, kv => Normalize(kv.Value)),
+            Files = o.Files.Select(f => new FileInfoDto { Name = f.Name, Size = f.Size }).ToArray(),
+        };
+
+        private static object Parse(AttributeType type, string raw, string attribute)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            try
+            {
+                switch (type)
+                {
+                    case AttributeType.String: return raw;
+                    case AttributeType.Integer: return long.Parse(raw, inv);
+                    case AttributeType.Double: return double.Parse(raw, inv);
+                    case AttributeType.Decimal: return decimal.Parse(raw, inv);
+                    case AttributeType.DateTime: return DateTime.Parse(raw, inv, DateTimeStyles.RoundtripKind);
+                    default: throw new PilotToolException("Атрибут " + attribute + " типа " + type + " модуль не меняет: поддержаны строки, числа и даты.");
+                }
+            }
+            catch (FormatException)
+            {
+                throw new PilotToolException("Значение «" + raw + "» не подходит атрибуту " + attribute + " (" + type + "). Числа и даты — в инвариантном формате.");
+            }
+            catch (OverflowException)
+            {
+                throw new PilotToolException("Значение «" + raw + "» слишком велико для атрибута " + attribute);
+            }
+        }
+
+        private static object Normalize(object value)
+        {
+            switch (value)
+            {
+                case null: return null;
+                case DateTime dt: return dt.ToString("s");
+                case int i: return (long)i;
+                case string _:
+                case long _:
+                case double _:
+                case decimal _:
+                case bool _:
+                    return value;
+                case System.Collections.IEnumerable e: return e.Cast<object>().Select(Normalize).ToArray();
+                default: return value.ToString();
+            }
+        }
+
+        private static string Show(object value) => value == null ? "(пусто)" : Convert.ToString(Normalize(value), CultureInfo.InvariantCulture);
+    }
+}

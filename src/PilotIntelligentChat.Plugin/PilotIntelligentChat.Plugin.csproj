@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Модуль клиента Pilot: net48, WPF (без XAML: разметка в коде, поэтому проект собирается и на Linux), MEF.
+    Файл PilotIntelligentChat.ext2.dll клиент находит сам в папке Development\PilotIntelligentChat.
+    Ядро (Core) компилируется в эту же сборку исходниками: в папке модуля остаётся одна ext2-сборка,
+    а библиотеки клиента (Ascon.Pilot.SDK, Newtonsoft.Json) не копируются: клиент грузит свои.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>PilotIntelligentChat.ext2</AssemblyName>
+    <RootNamespace>PilotIntelligentChat.Plugin</RootNamespace>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Product>PilotIntelligentChat</Product>
+    <Description>Чат с ИИ-агентом внутри клиента Pilot</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="Core" />
+  </ItemGroup>
+
+  <!-- Мост нужен только внешним движкам (OpenCode, Goose). Собираем его вместе с модулем и кладём в подпапку bridge. -->
+  <ItemGroup>
+    <ProjectReference Include="..\PilotIntelligentChat.Bridge\PilotIntelligentChat.Bridge.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CopyBridge" AfterTargets="Build">
+    <ItemGroup>
+      <BridgeFile Include="..\PilotIntelligentChat.Bridge\bin\$(Configuration)\net48\*.exe;..\PilotIntelligentChat.Bridge\bin\$(Configuration)\net48\*.dll;..\PilotIntelligentChat.Bridge\bin\$(Configuration)\net48\*.config" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BridgeFile)" DestinationFolder="$(OutDir)bridge" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- Отладочная сборка сразу ставится в папку модулей разработчика установленного клиента (только Windows). -->
+  <Target Name="CopyToDebugDirectory" AfterTargets="CopyBridge" Condition="'$(Configuration)' == 'Debug' And '$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <DevDir>$(USERPROFILE)\AppData\Local\ASCON\Pilot-ICE Enterprise\Development\PilotIntelligentChat</DevDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <ModuleFile Include="$(OutDir)PilotIntelligentChat.ext2.dll;$(OutDir)PilotIntelligentChat.ext2.pdb" />
+      <BridgeOut Include="$(OutDir)bridge\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModuleFile)" DestinationFolder="$(DevDir)" ContinueOnError="true" />
+    <Copy SourceFiles="@(BridgeOut)" DestinationFolder="$(DevDir)\bridge" ContinueOnError="true" />
+  </Target>
+
+</Project>
