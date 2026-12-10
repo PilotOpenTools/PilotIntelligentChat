@@ -238,6 +238,74 @@ namespace PilotIntelligentChat.Core.Tests
             Calls.Add("plan_access:" + request.Ids.Length);
             return Task.FromResult(new WritePlan { Title = "Изменить права", Lines = new[] { "Объектов: " + request.Ids.Length }, State = request });
         }
+
+        // ---- файлы ----
+
+        public sealed class FakeFile
+        {
+            public Guid ObjectId { get; set; }
+            public string ObjectName { get; set; }
+            public Guid FileId { get; set; } = Guid.NewGuid();
+            public string Name { get; set; }
+            public byte[] Bytes { get; set; } = new byte[0];
+
+            /// <summary>Что Pilot сообщает как md5; по умолчанию настоящая сумма содержимого.</summary>
+            public string Md5 { get; set; }
+        }
+
+        public List<FakeFile> FileStore { get; } = new List<FakeFile>();
+        public int FileReads { get; private set; }
+        public UploadRequest LastUpload { get; private set; }
+
+        /// <summary>Подменяет сумму, которую «посчитал» CopyFileToDiskAsync (проверка несовпадения).</summary>
+        public string CopiedMd5Override { get; set; }
+
+        public FakeFile AddFile(Guid objectId, string objectName, string name, byte[] bytes)
+        {
+            var file = new FakeFile { ObjectId = objectId, ObjectName = objectName, Name = name, Bytes = bytes };
+            FileStore.Add(file);
+            return file;
+        }
+
+        private static string HexMd5(byte[] bytes)
+        {
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+                return string.Concat(md5.ComputeHash(bytes).Select(b => b.ToString("x2")));
+        }
+
+        public Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken c)
+        {
+            Calls.Add("get_files:" + ids.Length);
+            var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified" } };
+            foreach (var f in FileStore.Where(x => ids.Contains(x.ObjectId)))
+                table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, f.FileId.ToString(), f.Name, (long)f.Bytes.Length, f.Md5 ?? HexMd5(f.Bytes), "2026-01-02T03:04:05" });
+            table.Total = table.Rows.Count;
+            return Task.FromResult(table);
+        }
+
+        public Task<FileData> ReadFileAsync(Guid objectId, Guid fileId, long maxBytes, CancellationToken c)
+        {
+            FileReads++;
+            var f = FileStore.FirstOrDefault(x => x.ObjectId == objectId && x.FileId == fileId) ?? throw new PilotToolException("Файла нет");
+            if (f.Bytes.Length > maxBytes)
+                return Task.FromResult(new FileData { Name = f.Name, Size = f.Bytes.Length, TooLarge = true });
+            return Task.FromResult(new FileData { Name = f.Name, Size = f.Bytes.Length, Bytes = f.Bytes });
+        }
+
+        public Task<FileCopyResult> CopyFileToDiskAsync(Guid objectId, Guid fileId, string path, CancellationToken c)
+        {
+            var f = FileStore.FirstOrDefault(x => x.ObjectId == objectId && x.FileId == fileId) ?? throw new PilotToolException("Файла нет");
+            System.IO.File.WriteAllBytes(path, f.Bytes);
+            return Task.FromResult(new FileCopyResult { Bytes = f.Bytes.Length, Md5 = CopiedMd5Override ?? HexMd5(f.Bytes) });
+        }
+
+        public Task<WritePlan> PlanUploadFilesAsync(UploadRequest request, CancellationToken c)
+        {
+            LastUpload = request;
+            Calls.Add("plan_upload:" + request.Items.Count);
+            return Task.FromResult(new WritePlan { Title = "Загрузить файлы", Lines = new[] { "Файлов: " + request.Items.Count }, State = request });
+        }
+
         public Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken c) => Batch("relations", "relations:" + id);
 
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)

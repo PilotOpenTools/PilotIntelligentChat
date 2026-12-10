@@ -67,11 +67,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
         }
 
         /// <summary>Ждёт, пока сервер ответит по каждому объекту куска: принято, отклонено или нет ответа за время.</summary>
-        private async Task<Dictionary<Guid, ChunkResult>> WaitSettledAsync(Guid[] ids, Func<IDataObject, bool> expected)
+        private async Task<Dictionary<Guid, ChunkResult>> WaitSettledAsync(Guid[] ids, Func<IDataObject, bool> expected, TimeSpan? timeoutOverride = null)
         {
             var results = new Dictionary<Guid, ChunkResult>();
             var pending = new HashSet<Guid>(ids);
-            var timeout = TimeSpan.FromSeconds(30 + ids.Length * 0.5);
+            var timeout = timeoutOverride ?? TimeSpan.FromSeconds(30 + ids.Length * 0.5);
             await ObservableWait.RunAsync<IDataObject>(_ui, () => _repository.SubscribeObjects2(ids), o =>
             {
                 if (o == null || !pending.Contains(o.Id))
@@ -102,7 +102,17 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return results;
         }
 
-        private static WriteOutcome BulkOutcome(List<KeyValuePair<Guid, string>> items, Dictionary<Guid, ChunkResult> results, Stopwatch timer)
+        private sealed class ReportItem
+        {
+            public Guid Key;
+            public string ObjectId;
+            public string Name;
+        }
+
+        private static List<ReportItem> ReportItems<T>(IEnumerable<T> items, Func<T, Guid> key, Func<T, string> name) =>
+            items.Select(i => new ReportItem { Key = key(i), ObjectId = key(i).ToString(), Name = name(i) }).ToList();
+
+        private static WriteOutcome BulkOutcome(List<ReportItem> items, Dictionary<Guid, ChunkResult> results, Stopwatch timer)
         {
             var report = new PilotTable { Columns = ReportColumns, Total = items.Count };
             var done = 0;
@@ -114,12 +124,12 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 result = result ?? new ChunkResult { Result = "skipped", Message = "не выполнено" };
                 if (result.Result == "ok")
                     done++;
-                else
+                else if (result.Result != "exists")
                 {
                     failed++;
                     anyRejected |= result.Result == "rejected";
                 }
-                report.Rows.Add(new object[] { item.Key.ToString(), item.Value, result.Result, result.Message });
+                report.Rows.Add(new object[] { item.ObjectId, item.Name, result.Result, result.Message });
             }
 
             var status = failed == 0 ? WriteStatus.Synchronized : done == 0 ? (anyRejected ? WriteStatus.Rejected : WriteStatus.Unconfirmed) : WriteStatus.Partial;
@@ -330,7 +340,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     results[pair.Key] = pair.Value;
                 stopped = settled.Values.Any(r => r.Result == "rejected");
             }
-            return BulkOutcome(plan.Items.Select(i => new KeyValuePair<Guid, string>(i.Id, i.Name)).ToList(), results, timer);
+            return BulkOutcome(ReportItems(plan.Items, i => i.Id, i => i.Name), results, timer);
         }
 
         private static void EditItem(IObjectModifier modifier, BulkEditItem item)
@@ -519,7 +529,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     results[pair.Key] = pair.Value;
                 stopped = settled.Values.Any(r => r.Result == "rejected");
             }
-            return BulkOutcome(plan.Items.Select(i => new KeyValuePair<Guid, string>(i.NewId, i.Label)).ToList(), results, timer);
+            return BulkOutcome(ReportItems(plan.Items, i => i.NewId, i => i.Label), results, timer);
         }
 
         // ---- права ----
@@ -651,7 +661,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     results[pair.Key] = pair.Value;
                 stopped = settled.Values.Any(r => r.Result == "rejected");
             }
-            return BulkOutcome(plan.Items.Select(i => new KeyValuePair<Guid, string>(i.Id, i.Name)).ToList(), results, timer);
+            return BulkOutcome(ReportItems(plan.Items, i => i.Id, i => i.Name), results, timer);
         }
 
         /// <summary>Права объекта после ответа сервера такие, как задумано: выданные записи есть, убранные собственные записи исчезли.</summary>

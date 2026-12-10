@@ -231,6 +231,41 @@ namespace PilotIntelligentChat.Core.Pilot
         public PilotTable Report { get; set; }
     }
 
+    /// <summary>Содержимое файла объекта в памяти. Файл больше лимита не читается: <see cref="TooLarge"/> и пустые <see cref="Bytes"/>.</summary>
+    public sealed class FileData
+    {
+        public string Name { get; set; }
+        public long Size { get; set; }
+        public byte[] Bytes { get; set; }
+        public bool TooLarge { get; set; }
+    }
+
+    /// <summary>Итог выгрузки файла на диск: сколько записано и контрольная сумма записанного.</summary>
+    public sealed class FileCopyResult
+    {
+        public long Bytes { get; set; }
+        public string Md5 { get; set; }
+    }
+
+    public sealed class UploadItem
+    {
+        public Guid ObjectId { get; set; }
+
+        /// <summary>Полный путь файла на компьютере (уже проверен по разрешённым папкам).</summary>
+        public string Path { get; set; }
+
+        public string FileName { get; set; }
+        public long Size { get; set; }
+    }
+
+    public sealed class UploadRequest
+    {
+        public List<UploadItem> Items { get; set; } = new List<UploadItem>();
+
+        /// <summary>Файл с таким именем у объекта уже есть: добавить ещё один (иначе пропустить).</summary>
+        public bool AddWhenExists { get; set; }
+    }
+
     /// <summary>Массовое изменение объектов: что сделать с каждым из <see cref="Ids"/>.</summary>
     public sealed class BulkEditRequest
     {
@@ -332,6 +367,18 @@ namespace PilotIntelligentChat.Core.Pilot
 
         Task<PilotTable> GetHistoryAsync(Guid[] ids, int max, CancellationToken cancellation);
         Task<PilotTable> GetAccessAsync(Guid id, CancellationToken cancellation);
+
+        // ---- файлы ----
+
+        /// <summary>Файлы объектов таблицей: колонки objectId, object, fileId, name, size, md5, modified.</summary>
+        Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken cancellation);
+
+        Task<FileData> ReadFileAsync(Guid objectId, Guid fileId, long maxBytes, CancellationToken cancellation);
+
+        /// <summary>Записывает файл объекта на диск по уже проверенному пути (временный файл, затем переименование).</summary>
+        Task<FileCopyResult> CopyFileToDiskAsync(Guid objectId, Guid fileId, string path, CancellationToken cancellation);
+
+        Task<WritePlan> PlanUploadFilesAsync(UploadRequest request, CancellationToken cancellation);
 
         // ---- запись пачками: план для карточки подтверждения, исполнение в ApplyAsync ----
 

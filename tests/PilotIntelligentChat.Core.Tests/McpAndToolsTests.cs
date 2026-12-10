@@ -184,11 +184,15 @@ namespace PilotIntelligentChat.Core.Tests
         [Fact]
         public void Tool_descriptions_stay_small_enough_for_model_context()
         {
-            var (tools, _, _, _) = Create(WriteMode.ReadWrite);
+            // Каждый вызов модели несёт описания всех видимых инструментов: следим за размером отдельно для чтения и для записи.
+            var (readOnly, _, _, _) = Create(WriteMode.ReadOnly);
+            var (readWrite, _, _, _) = Create(WriteMode.ReadWrite);
 
-            var chars = tools.ListTools().Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
+            var read = readOnly.ListTools().Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
+            var all = readWrite.ListTools().Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
 
-            Assert.True(chars < 18000, "Описание инструментов выросло до " + chars + " символов: это токены каждого запроса");
+            Assert.True(read < 15000, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса");
+            Assert.True(all < 22000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса");
         }
     }
 

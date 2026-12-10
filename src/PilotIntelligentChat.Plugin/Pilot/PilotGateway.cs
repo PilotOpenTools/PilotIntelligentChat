@@ -26,13 +26,20 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private readonly ISearchService _search;
         private readonly IObjectModifier _modifier;
         private readonly ITabServiceProvider _tabs;
+        private readonly IFileProvider _files;
+        private readonly IPilotDialogService _dialogs;
+        private readonly IClientInfo _clientInfo;
         private readonly Dispatcher _ui;
         private readonly SelectionState _selection;
         private readonly Action<string, object> _log;
 
         public PilotGateway(IObjectsRepository repository, ISearchService search, IObjectModifier modifier, ITabServiceProvider tabs,
-            Dispatcher ui, SelectionState selection, Action<string, object> log)
+            Dispatcher ui, SelectionState selection, Action<string, object> log,
+            IFileProvider files = null, IPilotDialogService dialogs = null, IClientInfo clientInfo = null)
         {
+            _files = files;
+            _dialogs = dialogs;
+            _clientInfo = clientInfo;
             _repository = repository;
             _search = search;
             _modifier = modifier;
@@ -195,6 +202,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return await ApplyBulkCreateAsync(bulkCreate).ConfigureAwait(false);
                 case AccessPlan access:
                     return await ApplyEditAccessAsync(access).ConfigureAwait(false);
+                case UploadPlan upload:
+                    return await ApplyUploadAsync(upload).ConfigureAwait(false);
                 default:
                     throw new PilotToolException("Неизвестный план записи");
             }

@@ -17,9 +17,10 @@ namespace PilotIntelligentChat.Plugin.Entry
             [Import(AllowDefault = true)] ISearchService search,
             [Import(AllowDefault = true)] IObjectModifier modifier,
             [Import(AllowDefault = true)] IClientInfo clientInfo,
-            [Import(AllowDefault = true)] IPilotDialogService dialogs)
+            [Import(AllowDefault = true)] IPilotDialogService dialogs,
+            [Import(AllowDefault = true)] IFileProvider files)
         {
-            PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo, dialogs);
+            PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo, dialogs, files);
         }
 
         public void Build(IMenuBuilder builder, MainViewContext context)

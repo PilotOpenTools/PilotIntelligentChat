@@ -29,11 +29,13 @@ namespace PilotIntelligentChat.Core.Pilot
         private readonly TimeSpan _confirmTimeout;
         private readonly Action<string, object> _log;
         private readonly Func<string, bool> _groupEnabled;
+        private readonly Func<FolderPolicy> _filePolicy;
         private readonly IReadOnlyList<ToolEntry> _entries;
         private readonly IReadOnlyList<McpToolDefinition> _all;
 
         public PilotTools(IPilotGateway gateway, IConfirmationService confirmations, WriteModeSwitch mode,
-            Action<string, object> log = null, TimeSpan? confirmTimeout = null, Func<string, bool> groupEnabled = null)
+            Action<string, object> log = null, TimeSpan? confirmTimeout = null, Func<string, bool> groupEnabled = null,
+            Func<FolderPolicy> filePolicy = null)
         {
             _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
             _confirmations = confirmations ?? throw new ArgumentNullException(nameof(confirmations));
@@ -41,9 +43,11 @@ namespace PilotIntelligentChat.Core.Pilot
             _log = log;
             _confirmTimeout = confirmTimeout ?? DefaultConfirmTimeout;
             _groupEnabled = groupEnabled ?? (id => true);
+            _filePolicy = filePolicy ?? (() => null);
 
             var entries = new List<ToolEntry>();
             entries.AddRange(ReadEntries());
+            entries.AddRange(FilesEntries());
             entries.AddRange(EditEntries());
             _entries = entries;
             _all = entries.Select(e => e.Definition).ToList();

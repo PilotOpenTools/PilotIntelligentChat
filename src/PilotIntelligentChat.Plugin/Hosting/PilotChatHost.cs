@@ -23,7 +23,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
         public static PilotChatHost Current { get; private set; }
 
         public static void EnsureStarted(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo,
-            IPilotDialogService dialogs = null)
+            IPilotDialogService dialogs = null, IFileProvider files = null)
         {
             lock (StartGate)
             {
@@ -31,7 +31,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                     return;
                 try
                 {
-                    Current = new PilotChatHost(repository, tabs, search, modifier, clientInfo, dialogs);
+                    Current = new PilotChatHost(repository, tabs, search, modifier, clientInfo, dialogs, files);
                 }
                 catch (Exception ex)
                 {
@@ -41,7 +41,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             }
         }
 
-        private PilotChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo, IPilotDialogService dialogs)
+        private PilotChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo, IPilotDialogService dialogs, IFileProvider files)
         {
             var ui = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             Selection = new SelectionState();
@@ -51,8 +51,8 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Surface(new PilotTabSurface(tabs))
                 .HostTheme(() => PilotTheme.PrefersDark(dialogs, name => Chat?.Log.Write("host-theme", new { pilot = name })))
                 .Tools(services => new PilotTools(
-                    new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log),
-                    services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled))
+                    new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo),
+                    services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy))
                 .StandardModules();
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());
