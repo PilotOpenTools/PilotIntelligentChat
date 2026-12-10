@@ -4,46 +4,15 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Mcp;
 
 namespace PilotIntelligentChat.Core.Pilot
 {
-    public enum WriteMode
-    {
-        /// <summary>Агент только читает. Инструменты записи не показываются модели и отвечают отказом.</summary>
-        ReadOnly,
-
-        /// <summary>Запись разрешена, но каждое изменение подтверждает пользователь карточкой в клиенте.</summary>
-        ReadWrite,
-    }
-
-    /// <summary>Переключатель режима записи, общий для окна чата и инструментов.</summary>
-    public sealed class WriteModeSwitch
-    {
-        private int _mode;
-
-        public WriteModeSwitch(WriteMode initial = WriteMode.ReadOnly)
-        {
-            _mode = (int)initial;
-        }
-
-        public WriteMode Mode => (WriteMode)Volatile.Read(ref _mode);
-
-        public event EventHandler Changed;
-
-        public void Set(WriteMode mode)
-        {
-            if (Interlocked.Exchange(ref _mode, (int)mode) != (int)mode)
-                Changed?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
     /// <summary>Инструменты Pilot для агента. Данные берутся у <see cref="IPilotGateway"/>, запись идёт только через карточку подтверждения.</summary>
-    public sealed class PilotTools : IMcpToolProvider
+    public sealed class PilotTools : IMcpToolProvider, IToolCatalog
     {
-        public const string ReadOnlyRefusal =
-            "Запись выключена: чат работает в режиме «Только чтение». Не пытайся изменить данные. " +
-            "Если изменение нужно, попроси пользователя включить запись переключателем в окне чата.";
+        public const string ReadOnlyRefusal = WriteModeSwitch.ReadOnlyRefusal;
 
         private static readonly TimeSpan DefaultConfirmTimeout = TimeSpan.FromMinutes(2);
 

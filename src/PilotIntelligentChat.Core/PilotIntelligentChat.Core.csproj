@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Ядро без зависимостей от Pilot SDK и WPF: собирается и тестируется где угодно.
-       В модуль клиента (net48) попадает исходниками, чтобы в папке модуля остался один *.ext2.dll. -->
+  <!-- Часть модуля без зависимостей от Pilot SDK и WPF: инструменты Pilot (PilotTools) и модель данных (IPilotGateway).
+       Ядро общего чата (NetIntelligentChat.Core) подключается исходниками из подмодуля, поэтому тесты идут на любой ОС.
+       В модуль клиента (net48) попадают только файлы этой папки, ядро чата он берёт сам: в папке модуля остаётся один *.ext2.dll. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>PilotIntelligentChat.Core</RootNamespace>
     <AssemblyName>PilotIntelligentChat.Core</AssemblyName>
   </PropertyGroup>
+
+  <Import Project="..\..\external\NetIntelligentChat\build\NetIntelligentChat.Core.props" />
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />

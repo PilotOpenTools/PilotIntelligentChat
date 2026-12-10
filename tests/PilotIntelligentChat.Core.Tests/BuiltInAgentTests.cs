@@ -6,10 +6,11 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Agent;
-using PilotIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Agent;
+using NetIntelligentChat.Core.Chat;
 using PilotIntelligentChat.Core.Pilot;
-using PilotIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Settings;
 using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests
@@ -199,7 +200,7 @@ namespace PilotIntelligentChat.Core.Tests
             public Rig(Func<int, HttpRequestMessage, string, HttpResponseMessage> script, string model = "m")
             {
                 Handler = new FakeHandler(script);
-                Agent = new BuiltInAgentConnection(new HttpClient(Handler), Settings, model, "СИСТЕМА", new PilotTools(Gateway, Confirmations, Mode), Sink);
+                Agent = new BuiltInAgentConnection(new HttpClient(Handler), Settings, model, "СИСТЕМА", new PilotTools(Gateway, Confirmations, Mode), Sink, toolLabel: "pilot");
             }
 
             public JObject Body(int index) => JObject.Parse(Handler.Bodies[index]);

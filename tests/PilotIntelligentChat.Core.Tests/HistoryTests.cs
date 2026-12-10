@@ -6,11 +6,12 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Agent;
-using PilotIntelligentChat.Core.Chat;
-using PilotIntelligentChat.Core.History;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Agent;
+using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.History;
 using PilotIntelligentChat.Core.Pilot;
-using PilotIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Settings;
 using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests

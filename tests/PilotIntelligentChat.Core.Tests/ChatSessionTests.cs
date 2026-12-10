@@ -4,17 +4,20 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Acp;
-using PilotIntelligentChat.Core.Chat;
-using PilotIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Rpc;
+using PilotIntelligentChat.Core.Pilot;
 using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests
 {
-    /// <summary>Сессия чата против настоящего процесса: поддельного ACP-движка из tests/PilotIntelligentChat.FakeEngine.</summary>
+    /// <summary>Сессия чата против настоящего процесса: поддельного ACP-движка из tests/NetIntelligentChat.FakeEngine.</summary>
     public class ChatSessionAcpTests : IDisposable
     {
-        private static readonly string FakeEngineDll = Path.Combine(AppContext.BaseDirectory, "fake-engine", "PilotIntelligentChat.FakeEngine.dll");
+        private static readonly string FakeEngineDll = Path.Combine(AppContext.BaseDirectory, "fake-engine", "NetIntelligentChat.FakeEngine.dll");
         private readonly SessionSecrets _secrets = new SessionSecrets();
         private readonly RecordingSink _sink = new RecordingSink();
         private ChatSession _session;
@@ -33,8 +36,9 @@ namespace PilotIntelligentChat.Core.Tests
             };
             var connection = new AcpAgentConnection(launch, new AcpConnectionOptions
             {
-                BridgePath = "C:\\bridge\\pilot-chat-bridge.exe",
+                BridgePath = "C:\\bridge\\nic-bridge.exe",
                 PipeName = "pilotchat-mcp-test",
+                ToolServerName = "pilot",
                 Secrets = _secrets,
                 SystemPrompt = "ИНСТРУКЦИЯ",
                 ModelId = modelId,
@@ -96,14 +100,14 @@ namespace PilotIntelligentChat.Core.Tests
 
             var servers = JObject.Parse(_sink.AllText)["servers"][0];
             Assert.Equal("pilot", (string)servers["name"]);
-            Assert.Equal("C:\\bridge\\pilot-chat-bridge.exe", (string)servers["command"]);
+            Assert.Equal("C:\\bridge\\nic-bridge.exe", (string)servers["command"]);
             var env = ((JArray)servers["env"]).ToDictionary(e => (string)e["name"], e => (string)e["value"]);
-            Assert.Equal("pilotchat-mcp-test", env["PILOT_CHAT_PIPE"]);
-            Assert.True(_secrets.Validate(env["PILOT_CHAT_SECRET"]));
+            Assert.Equal("pilotchat-mcp-test", env["NIC_BRIDGE_PIPE"]);
+            Assert.True(_secrets.Validate(env["NIC_BRIDGE_SECRET"]));
 
             session.Dispose();
 
-            Assert.False(_secrets.Validate(env["PILOT_CHAT_SECRET"]));
+            Assert.False(_secrets.Validate(env["NIC_BRIDGE_SECRET"]));
             Assert.Equal(0, _secrets.Count);
         }
 
@@ -272,12 +276,12 @@ namespace PilotIntelligentChat.Core.Tests
         {
             var sink = new RecordingSink();
             var gateway = new FakeGateway();
-            var tools = new Core.Pilot.PilotTools(gateway, new FakeConfirmations(), new Core.Pilot.WriteModeSwitch());
+            var tools = new PilotTools(gateway, new FakeConfirmations(), new WriteModeSwitch());
             var handler = new FakeHandler((i, r, b) => i == 0
                 ? FakeHandler.Json(System.Net.HttpStatusCode.Unauthorized, "{\"error\":{\"message\":\"bad key\"}}")
                 : FakeHandler.Sse(FakeHandler.TextDelta("привет", "stop")));
-            var agent = new Core.Agent.BuiltInAgentConnection(new System.Net.Http.HttpClient(handler),
-                new Core.Settings.BuiltInAgentSettings { BaseUrl = "https://x.test/v1", ApiKey = "k-123456" }, "m", "СИСТЕМА", tools, sink);
+            var agent = new NetIntelligentChat.Core.Agent.BuiltInAgentConnection(new System.Net.Http.HttpClient(handler),
+                new NetIntelligentChat.Core.Settings.BuiltInAgentSettings { BaseUrl = "https://x.test/v1", ApiKey = "k-123456" }, "m", "СИСТЕМА", tools, sink);
             using (var session = new ChatSession(agent, sink))
             {
                 await session.SendAsync("раз");
@@ -295,9 +299,9 @@ namespace PilotIntelligentChat.Core.Tests
         {
             var sink = new RecordingSink();
             var handler = new FakeHandler((i, r, b) => throw new InvalidOperationException("сети быть не должно"));
-            var agent = new Core.Agent.BuiltInAgentConnection(new System.Net.Http.HttpClient(handler),
-                new Core.Settings.BuiltInAgentSettings { BaseUrl = "https://x.test/v1" }, "", "С",
-                new Core.Pilot.PilotTools(new FakeGateway(), new FakeConfirmations(), new Core.Pilot.WriteModeSwitch()), sink);
+            var agent = new NetIntelligentChat.Core.Agent.BuiltInAgentConnection(new System.Net.Http.HttpClient(handler),
+                new NetIntelligentChat.Core.Settings.BuiltInAgentSettings { BaseUrl = "https://x.test/v1" }, "", "С",
+                new PilotTools(new FakeGateway(), new FakeConfirmations(), new WriteModeSwitch()), sink);
             using (var session = new ChatSession(agent, sink))
             {
                 await session.SendAsync("привет");

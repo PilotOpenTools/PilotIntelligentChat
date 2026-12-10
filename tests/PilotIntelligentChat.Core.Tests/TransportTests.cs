@@ -4,9 +4,10 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Mcp;
 using PilotIntelligentChat.Core.Pilot;
-using PilotIntelligentChat.Core.Rpc;
+using NetIntelligentChat.Core.Rpc;
 using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests
@@ -241,9 +242,9 @@ namespace PilotIntelligentChat.Core.Tests
                 var error = await Task.Run(() => Line(agent.ReaderA));
 
                 Assert.Equal(7, (int)error["id"]);
-                Assert.Equal(RpcCodes.PilotClosed, (int)error["error"]["code"]);
-                Assert.Contains("Клиент Pilot закрыт", (string)error["error"]["message"]);
-                Assert.True(relay.PilotLost);
+                Assert.Equal(RpcCodes.HostClosed, (int)error["error"]["code"]);
+                Assert.Contains("Приложение закрыто", (string)error["error"]["message"]);
+                Assert.True(relay.HostLost);
 
                 agent.WriterA.Dispose();
                 await Task.WhenAny(run, Task.Delay(5000));
@@ -259,7 +260,7 @@ namespace PilotIntelligentChat.Core.Tests
                 var relay = new BridgeRelay(agent.ReaderB, agent.WriterB, pilot.ReaderA, pilot.WriterA);
                 var run = Task.Run(relay.RunAsync);
                 pilot.WriterB.Dispose();
-                Assert.True(Wait.Until(() => relay.PilotLost));
+                Assert.True(Wait.Until(() => relay.HostLost));
 
                 agent.WriterA.WriteLine(JsonRpc.Request(9, "tools/list").ToString(Newtonsoft.Json.Formatting.None));
                 agent.WriterA.WriteLine(JsonRpc.Notification("notifications/initialized").ToString(Newtonsoft.Json.Formatting.None));
@@ -268,7 +269,7 @@ namespace PilotIntelligentChat.Core.Tests
                 var second = await Task.Run(() => Line(agent.ReaderA));
 
                 Assert.Equal(9, (int)first["id"]);
-                Assert.Equal(RpcCodes.PilotClosed, (int)first["error"]["code"]);
+                Assert.Equal(RpcCodes.HostClosed, (int)first["error"]["code"]);
                 Assert.Equal(10, (int)second["id"]); // уведомление ответа не получило
                 Assert.False(run.IsCompleted);
 

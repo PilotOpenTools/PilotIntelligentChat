@@ -7,9 +7,10 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Acp;
-using PilotIntelligentChat.Core.Chat;
-using PilotIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Mcp;
 using PilotIntelligentChat.Core.Pilot;
 
 namespace PilotIntelligentChat.Core.Tests

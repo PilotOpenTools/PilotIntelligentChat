@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Тесты части Pilot (PilotTools с поддельным шлюзом) и сквозные проверки общего чата на настоящих инструментах Pilot:
+       агент, история, сеанс с ACP-движком, MCP-сервер, канал. Остальные тесты общего чата лежат в подмодуле (tests\NetIntelligentChat.Core.Tests). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>false</IsPackable>
@@ -16,13 +18,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj" />
-    <ProjectReference Include="..\PilotIntelligentChat.FakeEngine\PilotIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <!-- Поддельный ACP-движок кладём рядом с тестами: ChatSession запускает его как «dotnet PilotIntelligentChat.FakeEngine.dll». -->
+  <!-- Поддельный ACP-движок кладём рядом с тестами: ChatSession запускает его как «dotnet NetIntelligentChat.FakeEngine.dll». -->
   <Target Name="CopyFakeEngine" AfterTargets="Build">
     <ItemGroup>
-      <FakeEngineFile Include="..\PilotIntelligentChat.FakeEngine\bin\$(Configuration)\net8.0\**\*" />
+      <FakeEngineFile Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.FakeEngine\bin\$(Configuration)\net8.0\**\*" />
     </ItemGroup>
     <Copy SourceFiles="@(FakeEngineFile)" DestinationFolder="$(OutDir)fake-engine\%(RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>

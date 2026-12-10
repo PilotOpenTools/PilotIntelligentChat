@@ -2,8 +2,8 @@ using System.ComponentModel.Composition;
 using Ascon.Pilot.SDK;
 using Ascon.Pilot.SDK.Menu;
 using Ascon.Pilot.SDK.Toolbar;
+using NetIntelligentChat.Wpf;
 using PilotIntelligentChat.Plugin.Hosting;
-using PilotIntelligentChat.Plugin.Ui;
 
 namespace PilotIntelligentChat.Plugin.Entry
 {
@@ -18,18 +18,18 @@ namespace PilotIntelligentChat.Plugin.Entry
             [Import(AllowDefault = true)] IObjectModifier modifier,
             [Import(AllowDefault = true)] IClientInfo clientInfo)
         {
-            ChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo);
+            PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo);
         }
 
         public void Build(IMenuBuilder builder, MainViewContext context)
         {
-            builder.AddItem(UiIds.MenuOpen, builder.Count).WithHeader("Чат с ИИ");
+            builder.AddItem(UiIds.MenuOpen, builder.Count).WithHeader(PilotProfile.Title);
         }
 
         public void OnMenuItemClick(string name, MainViewContext context)
         {
             if (name == UiIds.MenuOpen)
-                ChatHost.Current?.OpenChat();
+                PilotChatHost.Current?.OpenChat();
         }
     }
 
@@ -40,7 +40,7 @@ namespace PilotIntelligentChat.Plugin.Entry
     [Export(typeof(IToolbar<ObjectsViewContext>))]
     public sealed class SelectionToolbar : IToolbar<ObjectsViewContext>
     {
-        public void Build(IToolbarBuilder builder, ObjectsViewContext context) => ChatHost.Current?.Selection.Update(context, "панель инструментов");
+        public void Build(IToolbarBuilder builder, ObjectsViewContext context) => PilotChatHost.Current?.Selection.Update(context, "панель инструментов");
 
         public void OnToolbarItemClick(string name, ObjectsViewContext context)
         {
@@ -50,7 +50,7 @@ namespace PilotIntelligentChat.Plugin.Entry
     [Export(typeof(IMenu<ObjectsViewContext>))]
     public sealed class SelectionContextMenu : IMenu<ObjectsViewContext>
     {
-        public void Build(IMenuBuilder builder, ObjectsViewContext context) => ChatHost.Current?.Selection.Update(context, "контекстное меню");
+        public void Build(IMenuBuilder builder, ObjectsViewContext context) => PilotChatHost.Current?.Selection.Update(context, "контекстное меню");
 
         public void OnMenuItemClick(string name, ObjectsViewContext context)
         {

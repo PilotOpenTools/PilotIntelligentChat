@@ -3,9 +3,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Mcp;
 using PilotIntelligentChat.Core.Pilot;
-using PilotIntelligentChat.Core.Rpc;
+using NetIntelligentChat.Core.Rpc;
 using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests

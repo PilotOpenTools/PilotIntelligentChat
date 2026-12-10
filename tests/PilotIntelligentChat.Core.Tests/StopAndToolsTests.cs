@@ -5,9 +5,10 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using PilotIntelligentChat.Core.Agent;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Agent;
 using PilotIntelligentChat.Core.Pilot;
-using PilotIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Settings;
 using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests

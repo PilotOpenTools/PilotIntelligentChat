@@ -2,6 +2,8 @@
 
 Чат с ИИ-агентом внутри клиента Pilot-ICE. Агент видит контекст Pilot (текущего пользователя, выбранные объекты, дерево документов, типы и атрибуты) через инструменты, которые модуль отдаёт ему напрямую из клиента. Отдельного входа в Pilot не нужно: агент работает от имени того, кто уже вошёл в клиент.
 
+Окно, агент, провайдеры, история и дополнения общие для разных приложений и живут в отдельном открытом репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat), подключённом подмодулем (`external/NetIntelligentChat`). Здесь только то, что относится к Pilot: инструменты, профиль (тексты и подсказки), вкладка клиента, шлюз к SDK. Тот же чат можно встроить в Revit и другие приложения.
+
 Модуль состоит из одной сборки `PilotIntelligentChat.ext2.dll`. Агент по умолчанию встроенный: он работает внутри процесса клиента, не запускает внешних программ и не открывает локальных портов. Это важно там, где политика безопасности запрещает запуск неутверждённых программ.
 
 > Статус: версия 0.1.0, проверена на живом клиенте частично. Что проверено и что нет, написано в [docs/testing.md](docs/testing.md).
@@ -31,12 +33,16 @@
 
 ## Сборка
 
-Нужны .NET SDK 8 и Windows (на Linux модуль тоже компилируется, но запускать его там негде).
+Нужны .NET SDK 8 и Windows (на Linux модуль тоже компилируется, но запускать его там негде). Общий чат подтягивается подмодулем:
 
 ```
+git clone --recurse-submodules https://github.com/mahach666/PilotIntelligentChat
+# или в готовом клоне: git submodule update --init
 dotnet build PilotIntelligentChat.sln -c Release
 dotnet test tests/PilotIntelligentChat.Core.Tests -c Release
 ```
+
+Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, задайте в csproj плагина `<NicWithExternalEngines>false</NicWithExternalEngines>` до `Import`.
 
 Debug-сборка на Windows сама копирует модуль в папку `Development` установленного клиента. Подробности в [docs/architecture.md](docs/architecture.md).
 
@@ -45,6 +51,7 @@ Debug-сборка на Windows сама копирует модуль в пап
 | Файл | О чём |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Устройство модуля, потоки, встроенный и внешние агенты |
+| [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) | Общий чат: модули, подключение к своему приложению, тесты |
 | [docs/security.md](docs/security.md) | Куда уходят данные, как защищены ключи и запись, что не защищено |
 | [docs/usage.md](docs/usage.md) | Настройки, режимы, типичные сообщения об ошибках |
 | [docs/testing.md](docs/testing.md) | Автотесты, проверка на клиенте, идентификаторы UI для автоматизации |
