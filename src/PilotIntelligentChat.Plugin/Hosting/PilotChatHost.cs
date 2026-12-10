@@ -22,7 +22,8 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public static PilotChatHost Current { get; private set; }
 
-        public static void EnsureStarted(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo)
+        public static void EnsureStarted(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo,
+            IPilotDialogService dialogs = null)
         {
             lock (StartGate)
             {
@@ -30,7 +31,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                     return;
                 try
                 {
-                    Current = new PilotChatHost(repository, tabs, search, modifier, clientInfo);
+                    Current = new PilotChatHost(repository, tabs, search, modifier, clientInfo, dialogs);
                 }
                 catch (Exception ex)
                 {
@@ -40,7 +41,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             }
         }
 
-        private PilotChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo)
+        private PilotChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo, IPilotDialogService dialogs)
         {
             var ui = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             Selection = new SelectionState();
@@ -48,6 +49,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             var builder = new ChatHostBuilder(PilotProfile.Create(), ui)
                 .Context(new ChatContext(clientInfo?.ConnectionString?.AbsolutePath.Trim('/'), clientInfo?.ConnectionString?.Host))
                 .Surface(new PilotTabSurface(tabs))
+                .HostTheme(() => PilotTheme.PrefersDark(dialogs, name => Chat?.Log.Write("host-theme", new { pilot = name })))
                 .Tools(services => new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log),
                     services.Confirmations, services.Mode, services.Log))

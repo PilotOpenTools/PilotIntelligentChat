@@ -33,6 +33,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             Branding = new ChatBranding
             {
                 InputPlaceholder = "Спросите агента о данных Pilot…",
+                ThemeFollowName = "Pilot",
                 WelcomeTitle = "Чем помочь в Pilot?",
                 WelcomeSubtitle = "Агент работает от вашей учётной записи и видит только то, что доступно вам: ищет объекты, читает атрибуты и структуру, видит выбранное в обозревателе.",
                 ContextLabel = "База",
