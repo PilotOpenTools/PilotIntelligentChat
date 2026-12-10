@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj" />
+    <ProjectReference Include="..\..\src\PilotIntelligentChat.Markup\PilotIntelligentChat.Markup.csproj" />
     <ProjectReference Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

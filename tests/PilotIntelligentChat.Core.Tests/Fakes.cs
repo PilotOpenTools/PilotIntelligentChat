@@ -306,6 +306,48 @@ namespace PilotIntelligentChat.Core.Tests
             return Task.FromResult(new WritePlan { Title = "Загрузить файлы", Lines = new[] { "Файлов: " + request.Items.Count }, State = request });
         }
 
+        /// <summary>Картинка, которую вернёт get_page_image (по умолчанию PNG 1x1).</summary>
+        public PageImage PageImageResult { get; set; }
+
+        public Guid LastImageDocument { get; private set; }
+        public int LastImagePage { get; private set; }
+        public double LastImageScale { get; private set; }
+        public RemarkRequest LastRemarks { get; private set; }
+        public PilotTable RemarksTable { get; set; }
+        public bool LastRemarksGeometry { get; private set; }
+
+        public Task<PageImage> GetPageImageAsync(Guid documentId, int page, double scale, string fileName, CancellationToken c)
+        {
+            LastImageDocument = documentId;
+            LastImagePage = page;
+            LastImageScale = scale;
+            Calls.Add("page_image:" + documentId + ":" + page);
+            if (PageImageResult != null)
+                return Task.FromResult(PageImageResult);
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+            return Task.FromResult(new PageImage { Png = png, FileName = fileName ?? "doc.xps", Page = page, Pages = 3, PixelWidth = 1, PixelHeight = 1, Scale = scale, PageWidth = 793, PageHeight = 1122 });
+        }
+
+        public Task<PilotTable> GetRemarksAsync(Guid[] documentIds, bool withGeometry, CancellationToken c)
+        {
+            LastRemarksGeometry = withGeometry;
+            Calls.Add("get_remarks:" + documentIds.Length);
+            if (RemarksTable != null)
+                return Task.FromResult(RemarksTable);
+            var table = new PilotTable { Columns = new[] { "remarkId", "documentId", "document", "type", "text", "author", "created", "format", "pages", "shapes", "current" } };
+            foreach (var id in documentIds)
+                table.Rows.Add(new object[] { Guid.NewGuid().ToString(), id.ToString(), "Док", "doc_issue", "Исправить", "Автор", "2026-01-02T03:04:05", "markup", "1", "rectangle p1", true });
+            table.Total = table.Rows.Count;
+            return Task.FromResult(table);
+        }
+
+        public Task<WritePlan> PlanAddRemarksAsync(RemarkRequest request, CancellationToken c)
+        {
+            LastRemarks = request;
+            Calls.Add("plan_remarks:" + request.Items.Count);
+            return Task.FromResult(new WritePlan { Title = "Замечания", Lines = new[] { "Замечаний: " + request.Items.Count }, State = request });
+        }
+
         public Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken c) => Batch("relations", "relations:" + id);
 
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)

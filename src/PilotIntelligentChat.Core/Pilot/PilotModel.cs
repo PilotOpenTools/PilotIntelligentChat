@@ -266,6 +266,84 @@ namespace PilotIntelligentChat.Core.Pilot
         public bool AddWhenExists { get; set; }
     }
 
+    /// <summary>Страница документа картинкой. Координаты замечаний задаются в пикселях именно этой картинки (страница и масштаб те же).</summary>
+    public sealed class PageImage
+    {
+        public byte[] Png { get; set; }
+        public string FileName { get; set; }
+
+        /// <summary>Номер страницы с 1 и число страниц.</summary>
+        public int Page { get; set; }
+
+        public int Pages { get; set; }
+        public int PixelWidth { get; set; }
+        public int PixelHeight { get; set; }
+
+        /// <summary>Масштаб картинки: пикселей на единицу страницы (1/96 дюйма). Если запрошенный не помещался в лимит, это уже уменьшенный.</summary>
+        public double Scale { get; set; }
+
+        public double PageWidth { get; set; }
+        public double PageHeight { get; set; }
+    }
+
+    /// <summary>Фигура замечания в пикселях картинки страницы (<see cref="PageImage"/>): начало слева сверху.</summary>
+    public sealed class RemarkShape
+    {
+        /// <summary>rectangle, ellipse, triangle, arrow, line, polyline, polygon, ink, point.</summary>
+        public string Shape { get; set; }
+
+        public double X { get; set; }
+        public double Y { get; set; }
+        public double Width { get; set; } = 100;
+        public double Height { get; set; } = 60;
+
+        /// <summary>Страница с 1.</summary>
+        public int Page { get; set; } = 1;
+
+        public string Color { get; set; } = "red";
+        public double StrokeWidth { get; set; } = 2;
+
+        /// <summary>Вершины для polyline, polygon, ink: «x1,y1;x2,y2;...».</summary>
+        public string Points { get; set; } = "";
+
+        public bool Cloud { get; set; }
+        public string StartEnding { get; set; } = "";
+        public string EndEnding { get; set; } = "";
+    }
+
+    /// <summary>Одно замечание к документу: либо к найденному тексту (<see cref="Find"/>), либо из фигур.</summary>
+    public sealed class RemarkItem
+    {
+        public Guid DocumentId { get; set; }
+        public string Comment { get; set; }
+
+        /// <summary>Фраза для выделения, как она написана в документе.</summary>
+        public string Find { get; set; }
+
+        /// <summary>Страница с 1, на которой искать (0: на любой).</summary>
+        public int Page { get; set; }
+
+        /// <summary>Какое вхождение брать, с 0.</summary>
+        public int Occurrence { get; set; }
+
+        /// <summary>highlight, underline или strikeout.</summary>
+        public string Style { get; set; } = "highlight";
+
+        public string Color { get; set; } = "red";
+        public List<RemarkShape> Shapes { get; } = new List<RemarkShape>();
+
+        /// <summary>Системное имя типа замечания; пусто: doc_issue.</summary>
+        public string TypeName { get; set; }
+    }
+
+    public sealed class RemarkRequest
+    {
+        public List<RemarkItem> Items { get; } = new List<RemarkItem>();
+
+        /// <summary>Масштаб картинки страницы, по которой заданы пиксели фигур.</summary>
+        public double Scale { get; set; } = 1.5;
+    }
+
     /// <summary>Массовое изменение объектов: что сделать с каждым из <see cref="Ids"/>.</summary>
     public sealed class BulkEditRequest
     {
@@ -379,6 +457,17 @@ namespace PilotIntelligentChat.Core.Pilot
         Task<FileCopyResult> CopyFileToDiskAsync(Guid objectId, Guid fileId, string path, CancellationToken cancellation);
 
         Task<WritePlan> PlanUploadFilesAsync(UploadRequest request, CancellationToken cancellation);
+
+        // ---- страницы и замечания ----
+
+        /// <summary>Страница документа (XPS) картинкой PNG. <paramref name="fileName"/> выбирает файл, если их несколько; пустое значение: первый XPS.</summary>
+        Task<PageImage> GetPageImageAsync(Guid documentId, int page, double scale, string fileName, CancellationToken cancellation);
+
+        /// <summary>Замечания документов таблицей: по строке на замечание.</summary>
+        Task<PilotTable> GetRemarksAsync(Guid[] documentIds, bool withGeometry, CancellationToken cancellation);
+
+        /// <summary>План рисования замечаний: проверяет документы, ищет текст, считает фигуры и собирает карточку; запись идёт в ApplyAsync.</summary>
+        Task<WritePlan> PlanAddRemarksAsync(RemarkRequest request, CancellationToken cancellation);
 
         // ---- запись пачками: план для карточки подтверждения, исполнение в ApplyAsync ----
 

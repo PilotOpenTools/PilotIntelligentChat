@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Формат замечаний клиента Pilot 26.20+ (разметка Markup): построение фигур и выделения текста, упаковка и разбор байтов атрибута markups.
+       Использует библиотеки ASCON из пакета Ascon.Pilot.Server.Api (Ascon.Pilot.DataClasses и Ascon.Pilot.Common). В модуль клиента
+       исходники попадают так же, как Core, а сами библиотеки не копируются: в клиенте они уже загружены. Хозяин обращается к этому
+       коду только из инструментов рисования и чтения замечаний, поэтому остальной чат не зависит от версии этих библиотек. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>PilotIntelligentChat.Markup</RootNamespace>
+    <AssemblyName>PilotIntelligentChat.Markup</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ascon.Pilot.Server.Api" Version="26.20.0" />
+    <ProjectReference Include="..\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -184,15 +184,22 @@ namespace PilotIntelligentChat.Core.Tests
         [Fact]
         public void Tool_descriptions_stay_small_enough_for_model_context()
         {
-            // Каждый вызов модели несёт описания всех видимых инструментов: следим за размером отдельно для чтения и для записи.
+            // Каждый вызов модели несёт описания всех видимых инструментов. Размер считаем по группам: пользователь включает только нужные,
+            // поэтому у каждой группы свой предел, а общий предел показывает цену «включено всё».
             var (readOnly, _, _, _) = Create(WriteMode.ReadOnly);
             var (readWrite, _, _, _) = Create(WriteMode.ReadWrite);
 
-            var read = readOnly.ListTools().Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
-            var all = readWrite.ListTools().Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
+            int Size(PilotTools tools, string group = null) =>
+                tools.ListTools().Where(t => group == null || tools.GroupOf(t.Name) == group).Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
 
-            Assert.True(read < 15000, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса");
-            Assert.True(all < 22000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса");
+            var read = Size(readOnly);
+            var all = Size(readWrite);
+            var breakdown = string.Join(", ", new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks }.Select(g => g + "=" + Size(readWrite, g)));
+
+            Assert.True(read < 17000, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(all < 26000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
+            foreach (var group in new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks })
+                Assert.True(Size(readWrite, group) < (group == PilotToolGroups.Read ? 10000 : 7000), "Группа «" + group + "» стала слишком большой: " + Size(readWrite, group) + " символов. По группам: " + breakdown);
         }
     }
 

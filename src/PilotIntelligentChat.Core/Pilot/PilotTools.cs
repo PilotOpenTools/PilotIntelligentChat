@@ -48,6 +48,7 @@ namespace PilotIntelligentChat.Core.Pilot
             var entries = new List<ToolEntry>();
             entries.AddRange(ReadEntries());
             entries.AddRange(FilesEntries());
+            entries.AddRange(RemarksEntries());
             entries.AddRange(EditEntries());
             _entries = entries;
             _all = entries.Select(e => e.Definition).ToList();

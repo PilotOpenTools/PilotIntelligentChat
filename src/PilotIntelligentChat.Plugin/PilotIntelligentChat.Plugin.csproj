@@ -20,10 +20,22 @@
     <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3">
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <!-- Формат замечаний Pilot (Markup): компилируемся против библиотек ASCON, во время работы берём те, что уже загружены в клиенте. -->
+    <PackageReference Include="Ascon.Pilot.Server.Api" Version="26.20.0">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
   </ItemGroup>
+
+  <!-- В пакете Ascon.Pilot.Server.Api есть Ascon.Pilot.Search с теми же типами, что и в Ascon.Pilot.SDK (ISearchTerm и др.):
+       для компиляции оставляем только сборки с форматом замечаний (DataClasses, Common). -->
+  <Target Name="PilotDropServerApiSearchReference" AfterTargets="ResolveLockFileReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Ascon.Pilot.Search' Or '%(Filename)' == 'Ascon.Pilot.Transport' Or '%(Filename)' == 'Ascon.Pilot.Server.Api'" />
+    </ItemGroup>
+  </Target>
 
   <!-- Окна WPF, ядро и модули чата: исходники подмодуля (build\NetIntelligentChat.props ещё добавляет ссылки на сборки WPF).
        Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, до Import задайте <NicWithExternalEngines>false</NicWithExternalEngines>. -->
@@ -31,6 +43,7 @@
 
   <ItemGroup>
     <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="ReachFramework" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,6 +52,7 @@
 
   <ItemGroup>
     <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="PilotCore" />
+    <Compile Include="..\PilotIntelligentChat.Markup\**\*.cs" Exclude="..\PilotIntelligentChat.Markup\obj\**;..\PilotIntelligentChat.Markup\bin\**" LinkBase="PilotMarkup" />
   </ItemGroup>
 
   <!-- Мост нужен только внешним движкам (OpenCode, Goose). Собираем его вместе с модулем и кладём в подпапку bridge. -->

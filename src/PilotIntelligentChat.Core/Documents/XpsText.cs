@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace PilotIntelligentChat.Core.Documents
+{
+    /// <summary>Фрагмент текста на странице XPS с координатами: единицы 1/96 дюйма, Y сверху вниз (верх текста).</summary>
+    public sealed class XpsTextBlock
+    {
+        public string Text { get; set; }
+        public double X { get; set; }
+        public double Y { get; set; }
+        public double Width { get; set; }
+        public double FontSize { get; set; }
+
+        /// <summary>Номер страницы с 1.</summary>
+        public int Page { get; set; }
+
+        /// <summary>Ширина каждого символа; пусто, если шрифт её не задаёт (тогда символы считаются одинаковыми).</summary>
+        public double[] Advances { get; set; }
+
+        public XpsTextBlock Copy() => (XpsTextBlock)MemberwiseClone();
+    }
+
+    /// <summary>
+    /// Текст страниц XPS с координатами и поиск фразы. Координаты считаются по элементам Glyphs с учётом RenderTransform;
+    /// ширина символов берётся из Indices. Естественные ширины шрифта не используются, поэтому выделение в конце строки может быть чуть шире текста.
+    /// </summary>
+    public static class XpsText
+    {
+        public static List<XpsTextBlock> Blocks(byte[] xps) => Blocks(XpsPackage.Pages(xps));
+
+        public static List<XpsTextBlock> Blocks(IList<XpsPage> pages)
+        {
+            var result = new List<XpsTextBlock>();
+            for (var i = 0; i < pages.Count; i++)
+            {
+                var root = pages[i].Document.Root;
+                if (root == null)
+                    continue;
+                foreach (var glyph in root.Descendants().Where(e => e.Name.LocalName == "Glyphs"))
+                {
+                    var block = ToBlock(glyph, root, i + 1);
+                    if (block != null)
+                        result.Add(block);
+                }
+            }
+            return result;
+        }
+
+        private static XpsTextBlock ToBlock(XElement glyph, XElement root, int page)
+        {
+            var text = glyph.Attribute("UnicodeString")?.Value;
+            if (text != null && text.StartsWith("{}", StringComparison.Ordinal))
+                text = text.Substring(2); // префикс «{}» в XPS экранирует строку и в текст не входит
+            if (string.IsNullOrEmpty(text))
+                return null;
+
+            var originX = Number(glyph.Attribute("OriginX")?.Value);
+            var originY = Number(glyph.Attribute("OriginY")?.Value);
+            var fontSize = Number(glyph.Attribute("FontRenderingEmSize")?.Value);
+
+            var chain = new List<double[]>();
+            for (var current = glyph; current != null && current != root; current = current.Parent)
+            {
+                var transform = RenderTransformOf(current);
+                if (!string.IsNullOrEmpty(transform))
+                    chain.Add(ParseMatrix(transform));
+            }
+
+            var point = Apply(chain, originX, originY);
+            var scale = ScaleX(chain);
+            var effectiveSize = fontSize * scale;
+            var advances = ParseAdvances(glyph.Attribute("Indices")?.Value, text.Length, fontSize, scale);
+            return new XpsTextBlock
+            {
+                Text = text,
+                X = point.Item1,
+                Y = point.Item2 - effectiveSize, // от базовой линии к верху текста
+                Width = advances.Sum(),
+                FontSize = effectiveSize,
+                Page = page,
+                Advances = advances,
+            };
+        }
+
+        /// <summary>Все вхождения фразы без учёта регистра: сначала внутри одного блока, а если нигде нет, по склеенным блокам одной строки.</summary>
+        public static List<XpsTextBlock> Find(IList<XpsTextBlock> blocks, string phrase)
+        {
+            if (string.IsNullOrEmpty(phrase))
+                throw new ArgumentException("Фраза для поиска пуста.", nameof(phrase));
+            var found = new List<XpsTextBlock>();
+            foreach (var block in blocks)
+            {
+                for (var start = 0; start <= block.Text.Length - phrase.Length;)
+                {
+                    var index = block.Text.IndexOf(phrase, start, StringComparison.OrdinalIgnoreCase);
+                    if (index < 0)
+                        break;
+                    var offset = OffsetIn(block, index);
+                    var hit = block.Copy();
+                    hit.Text = block.Text.Substring(index, phrase.Length);
+                    hit.X = block.X + offset;
+                    hit.Width = OffsetIn(block, index + phrase.Length) - offset;
+                    found.Add(hit);
+                    start = index + phrase.Length;
+                }
+            }
+            return found.Count > 0 ? found : FindInLines(blocks, phrase);
+        }
+
+        private static double OffsetIn(XpsTextBlock block, int count)
+        {
+            if (block.Advances != null && block.Advances.Length >= block.Text.Length)
+                return block.Advances.Take(count).Sum();
+            return count * block.Width / Math.Max(block.Text.Length, 1);
+        }
+
+        private static List<XpsTextBlock> FindInLines(IList<XpsTextBlock> blocks, string phrase)
+        {
+            var found = new List<XpsTextBlock>();
+            foreach (var line in Lines(blocks))
+            {
+                var lineText = string.Concat(line.Select(b => b.Text));
+                var starts = new int[line.Count];
+                for (var i = 1; i < line.Count; i++)
+                    starts[i] = starts[i - 1] + line[i - 1].Text.Length;
+
+                for (var start = 0; start <= lineText.Length - phrase.Length;)
+                {
+                    var index = lineText.IndexOf(phrase, start, StringComparison.OrdinalIgnoreCase);
+                    if (index < 0)
+                        break;
+                    var end = index + phrase.Length;
+                    var first = BlockAt(starts, index);
+                    var last = BlockAt(starts, end - 1);
+                    var x0 = line[first].X + OffsetIn(line[first], index - starts[first]);
+                    var x1 = line[last].X + OffsetIn(line[last], end - starts[last]);
+                    found.Add(new XpsTextBlock { Text = lineText.Substring(index, phrase.Length), X = x0, Y = line[first].Y, Width = x1 - x0, FontSize = line[first].FontSize, Page = line[first].Page });
+                    start = end;
+                }
+            }
+            return found;
+        }
+
+        private static int BlockAt(int[] starts, int position)
+        {
+            var i = Array.BinarySearch(starts, position);
+            return i >= 0 ? i : ~i - 1;
+        }
+
+        /// <summary>Блоки в строки по базовой линии с допуском в полразмера шрифта; внутри строки по X.</summary>
+        private static List<List<XpsTextBlock>> Lines(IEnumerable<XpsTextBlock> blocks)
+        {
+            var lines = new List<List<XpsTextBlock>>();
+            foreach (var block in blocks.OrderBy(b => b.Page).ThenBy(b => b.Y + b.FontSize).ThenBy(b => b.X))
+            {
+                var head = lines.Count > 0 ? lines[lines.Count - 1][0] : null;
+                var tolerance = Math.Max(block.FontSize * 0.5, 1);
+                if (head == null || head.Page != block.Page || Math.Abs(head.Y + head.FontSize - (block.Y + block.FontSize)) > tolerance)
+                    lines.Add(new List<XpsTextBlock>());
+                lines[lines.Count - 1].Add(block);
+            }
+            return lines.Select(l => l.OrderBy(b => b.X).ToList()).ToList();
+        }
+
+        // ---- преобразования и ширины ----
+
+        private static string RenderTransformOf(XElement element)
+        {
+            var attribute = element.Attribute("RenderTransform")?.Value;
+            if (!string.IsNullOrEmpty(attribute))
+                return attribute;
+            return element.Elements().FirstOrDefault(c => c.Name.LocalName == element.Name.LocalName + ".RenderTransform")
+                ?.Elements().FirstOrDefault(m => m.Name.LocalName == "MatrixTransform")?.Attribute("Matrix")?.Value;
+        }
+
+        /// <summary>Матрица «a,b,c,d,e,f»: x' = a·x + c·y + e, y' = b·x + d·y + f.</summary>
+        private static double[] ParseMatrix(string text)
+        {
+            var parts = text.Split(',');
+            return parts.Length == 6 ? parts.Select(Number).ToArray() : new double[] { 1, 0, 0, 1, 0, 0 };
+        }
+
+        private static Tuple<double, double> Apply(List<double[]> chain, double x, double y)
+        {
+            foreach (var m in chain)
+            {
+                var nx = m[0] * x + m[2] * y + m[4];
+                var ny = m[1] * x + m[3] * y + m[5];
+                x = nx;
+                y = ny;
+            }
+            return Tuple.Create(x, y);
+        }
+
+        private static double ScaleX(List<double[]> chain)
+        {
+            var one = Apply(chain, 1, 0);
+            var zero = Apply(chain, 0, 0);
+            var dx = one.Item1 - zero.Item1;
+            var dy = one.Item2 - zero.Item2;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        /// <summary>
+        /// Ширины символов из Indices: «[(символов:глифов)]глиф,ширина[,u,v]» через «;», ширина в сотых долях размера шрифта.
+        /// Кластер «(n:m)»: n символов на m глифов, суммарная ширина делится поровну между символами.
+        /// </summary>
+        private static double[] ParseAdvances(string indices, int count, double fontSize, double scaleX)
+        {
+            var advances = new double[count];
+            var fallback = fontSize * 0.5 * scaleX;
+            if (string.IsNullOrEmpty(indices))
+            {
+                for (var k = 0; k < count; k++)
+                    advances[k] = fallback;
+                return advances;
+            }
+
+            var entries = indices.Split(';');
+            int e = 0, i = 0;
+            while (i < count)
+            {
+                if (e >= entries.Length)
+                {
+                    advances[i++] = fallback;
+                    continue;
+                }
+                var cluster = Cluster(entries[e]);
+                double sum = 0;
+                for (var g = 0; g < cluster.Item2 && e + g < entries.Length; g++)
+                    sum += EntryAdvance(entries[e + g], fontSize, scaleX) ?? fallback;
+                e += cluster.Item2;
+                var n = Math.Min(cluster.Item1, count - i);
+                for (var k = 0; k < n; k++)
+                    advances[i + k] = sum / n;
+                i += n;
+            }
+            return advances;
+        }
+
+        private static Tuple<int, int> Cluster(string entry)
+        {
+            var m = Regex.Match(entry, "^\\s*\\((\\d+):(\\d+)\\)");
+            if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var codeUnits) && int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var glyphs) && codeUnits > 0 && glyphs > 0)
+                return Tuple.Create(codeUnits, glyphs);
+            return Tuple.Create(1, 1);
+        }
+
+        private static double? EntryAdvance(string entry, double fontSize, double scaleX)
+        {
+            var close = entry.IndexOf(')');
+            if (entry.TrimStart().StartsWith("(", StringComparison.Ordinal) && close >= 0)
+                entry = entry.Substring(close + 1);
+            var comma = entry.IndexOf(',');
+            if (comma < 0)
+                return null;
+            var after = entry.Substring(comma + 1);
+            var next = after.IndexOf(',');
+            var raw = Number(next >= 0 ? after.Substring(0, next) : after);
+            return raw > 0 ? raw / 100.0 * fontSize * scaleX : (double?)null;
+        }
+
+        private static double Number(string text) => XpsGeometry.Number(text);
+    }
+}

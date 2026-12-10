@@ -17,7 +17,7 @@
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Plugin\PilotIntelligentChat.Plugin.csproj" />
     <!-- Плагин не копирует библиотеки клиента: здесь клиента нет, поэтому берём их из пакетов. -->
     <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>

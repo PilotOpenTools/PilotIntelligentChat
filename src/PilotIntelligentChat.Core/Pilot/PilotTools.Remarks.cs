@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Data;
+using NetIntelligentChat.Core.Mcp;
+
+namespace PilotIntelligentChat.Core.Pilot
+{
+    /// <summary>Страницы документов и замечания: картинка страницы для модели, чтение замечаний, рисование замечаний.</summary>
+    public sealed partial class PilotTools
+    {
+        public const double DefaultPageScale = 1.5;
+        public const double MinPageScale = 0.5;
+        public const double MaxPageScale = 4;
+        private const int MaxRemarkDocuments = 200;
+
+        private IEnumerable<ToolEntry> RemarksEntries()
+        {
+            const string g = PilotToolGroups.Remarks;
+
+            yield return ReadTool(g, "get_page_image",
+                "Страница документа (XPS) картинкой, чтобы увидеть чертёж, штамп, подписи, рисунки. Нужна модель с поддержкой изображений. Координаты замечаний ставятся в пикселях этой картинки: используй те же page и scale.",
+                Schema(new JObject
+                {
+                    ["id"] = Str("GUID документа"),
+                    ["page"] = Num("Номер страницы с 1, по умолчанию 1"),
+                    ["scale"] = new JObject { ["type"] = "number", ["description"] = "Пикселей на единицу страницы: 0.5-4, по умолчанию " + DefaultPageScale.ToString(CultureInfo.InvariantCulture) + ". Мелкий текст и чертежи: 2-3" },
+                    ["file"] = Str("Имя XPS-файла, если их несколько"),
+                }, "id"), PageImageAsync);
+
+            var remarks = new JObject
+            {
+                ["max"] = Num("До 5000, по умолчанию 1000"),
+                ["geometry"] = Flag("Добавить границы фигур в единицах страницы (скачивает XPS каждого документа, дольше)"),
+            };
+            AddObjectSelectors(remarks);
+            yield return ReadTool(g, "get_remarks",
+                "Замечания документов (до " + MaxRemarkDocuments + " документов): тип, текст, автор, дата, страницы, виды фигур. Ответ набором sN, дальше фильтруй и считай через set_view и set_transform.",
+                Schema(remarks), GetRemarksAsync);
+
+            var shape = new JObject
+            {
+                ["shape"] = Str("rectangle, ellipse (x,y центр), triangle, arrow (x,y остриё, хвост на +width,+height), line, polyline, polygon, ink, point"),
+                ["x"] = new JObject { ["type"] = "number" },
+                ["y"] = new JObject { ["type"] = "number" },
+                ["width"] = new JObject { ["type"] = "number" },
+                ["height"] = new JObject { ["type"] = "number" },
+                ["page"] = Num("Страница с 1, по умолчанию 1"),
+                ["color"] = Str(RemarkColors),
+                ["strokeWidth"] = new JObject { ["type"] = "number" },
+                ["points"] = Str("Вершины polyline, polygon, ink: x1,y1;x2,y2;..."),
+                ["cloud"] = Flag("Облачная граница (polyline, polygon)"),
+                ["startEnding"] = Str("Начало arrow и line: none (по умолчанию) или openarrow"),
+                ["endEnding"] = Str("Конец arrow и line: openarrow (у arrow по умолчанию) или none"),
+            };
+            var item = new JObject
+            {
+                ["id"] = Str("GUID документа"),
+                ["comment"] = Str("Текст замечания: что не так и как исправить"),
+                ["find"] = Str("Фраза из документа, которую выделить (как написана, с опечатками)"),
+                ["page"] = Num("Страница с 1, где искать фразу; без неё на любой"),
+                ["occurrence"] = Num("Какое вхождение, с 0"),
+                ["style"] = Str("highlight (по умолчанию), underline, strikeout"),
+                ["color"] = Str(RemarkColors),
+                ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры замечания, пиксели картинки get_page_image" },
+                ["type"] = Str("Системное имя типа замечания, по умолчанию doc_issue"),
+            };
+            yield return WriteTool(g, "add_remarks",
+                "Нарисовать замечания в документах (до " + MaxRemarkItems + " за вызов, одна карточка подтверждения). Замечание к тексту: find (выделение, подчёркивание, зачёркивание). Замечание-фигура: shapes в пикселях картинки get_page_image с тем же scale. Можно вместе. Пачкой из набора: set, колонки id, comment, find, page, style, color.",
+                Schema(new JObject
+                {
+                    ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
+                    ["set"] = Str("Вместо items: набор, одна строка = одно замечание к тексту"),
+                    ["scale"] = new JObject { ["type"] = "number", ["description"] = "Масштаб картинки, по которой заданы пиксели фигур, по умолчанию " + DefaultPageScale.ToString(CultureInfo.InvariantCulture) },
+                    ["dryRun"] = Flag("Только показать, что будет нарисовано"),
+                }), AddRemarksAsync);
+        }
+
+        private const string RemarkColors = "Цвет: red, green, blue, yellow, orange, purple, pink, black, white, gray, cyan, magenta или #RRGGBB";
+        private const int MaxRemarkItems = 200;
+
+        private async Task<McpToolResult> AddRemarksAsync(JObject args, CancellationToken ct)
+        {
+            var request = new RemarkRequest { Scale = Math.Min(MaxPageScale, Math.Max(MinPageScale, Double(args, "scale", DefaultPageScale))) };
+            var setId = Optional(args, "set");
+            if (setId != null)
+            {
+                var store = DataSetScope.Current ?? throw new PilotToolException("Наборы результатов здесь недоступны.");
+                var set = store.Get(setId);
+                var idIndex = set.ColumnIndex(Optional(args, "idColumn") ?? "id");
+                int Column(string name) => set.TryColumnIndex(name);
+                var comment = Column("comment");
+                var find = Column("find");
+                var page = Column("page");
+                var style = Column("style");
+                var color = Column("color");
+                var occurrence = Column("occurrence");
+                if (find < 0)
+                    throw new PilotToolException("В наборе нет колонки find (фраза для выделения). Для фигур передай items.");
+                foreach (var row in set.Rows)
+                {
+                    if (!Guid.TryParse(Cells.Text(row[idIndex]), out var documentId))
+                        throw new PilotToolException("В колонке с id документа не GUID: «" + Cells.Text(row[idIndex]) + "».");
+                    var phrase = Cells.Text(row[find]);
+                    if (string.IsNullOrWhiteSpace(phrase))
+                        continue;
+                    var item = new RemarkItem { DocumentId = documentId, Comment = comment >= 0 ? Cells.Text(row[comment]) : null, Find = phrase };
+                    if (page >= 0 && Cells.TryNumber(row[page], out var pageNumber))
+                        item.Page = (int)pageNumber;
+                    if (occurrence >= 0 && Cells.TryNumber(row[occurrence], out var occurrenceNumber))
+                        item.Occurrence = (int)occurrenceNumber;
+                    if (style >= 0 && !string.IsNullOrWhiteSpace(Cells.Text(row[style])))
+                        item.Style = Cells.Text(row[style]);
+                    if (color >= 0 && !string.IsNullOrWhiteSpace(Cells.Text(row[color])))
+                        item.Color = Cells.Text(row[color]);
+                    request.Items.Add(item);
+                }
+            }
+            else
+            {
+                var items = args["items"] as JArray ?? throw new PilotToolException("Не заданы замечания: передай items или set.");
+                foreach (var token in items.OfType<JObject>())
+                    request.Items.Add(ParseRemark(token));
+            }
+
+            if (request.Items.Count == 0)
+                throw new PilotToolException("Нет ни одного замечания: у каждого нужны id документа и find или shapes.");
+            if (request.Items.Count > MaxRemarkItems)
+                throw new PilotToolException("Замечаний " + request.Items.Count + ", за один вызов не больше " + MaxRemarkItems + ".");
+            for (var i = 0; i < request.Items.Count; i++)
+            {
+                var item = request.Items[i];
+                if (string.IsNullOrWhiteSpace(item.Find) && item.Shapes.Count == 0)
+                    throw new PilotToolException("Замечание " + (i + 1) + ": нужна фраза find или фигуры shapes.");
+            }
+
+            return await WriteAsync(() => _gateway.PlanAddRemarksAsync(request, ct), "add_remarks", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
+        }
+
+        private static RemarkItem ParseRemark(JObject token)
+        {
+            var item = new RemarkItem
+            {
+                DocumentId = GuidArg(token, "id"),
+                Comment = Optional(token, "comment"),
+                Find = Optional(token, "find"),
+                Page = Math.Max(0, Int(token, "page", 0)),
+                Occurrence = Math.Max(0, Int(token, "occurrence", 0)),
+                Style = Optional(token, "style") ?? "highlight",
+                Color = Optional(token, "color") ?? "red",
+                TypeName = Optional(token, "type"),
+            };
+            if (token["shapes"] is JArray shapes)
+            {
+                foreach (var shape in shapes.OfType<JObject>())
+                {
+                    item.Shapes.Add(new RemarkShape
+                    {
+                        Shape = Optional(shape, "shape"),
+                        X = Double(shape, "x", 0),
+                        Y = Double(shape, "y", 0),
+                        Width = Double(shape, "width", 100),
+                        Height = Double(shape, "height", 60),
+                        Page = Int(shape, "page", 1),
+                        Color = Optional(shape, "color") ?? "red",
+                        StrokeWidth = Double(shape, "strokeWidth", 2),
+                        Points = Optional(shape, "points") ?? "",
+                        Cloud = Bool(shape, "cloud", false),
+                        StartEnding = Optional(shape, "startEnding") ?? "",
+                        EndEnding = Optional(shape, "endEnding") ?? "",
+                    });
+                }
+            }
+            return item;
+        }
+
+        private async Task<McpToolResult> PageImageAsync(JObject args, CancellationToken ct)
+        {
+            var id = GuidArg(args, "id");
+            var page = Math.Max(1, Int(args, "page", 1));
+            var scale = Math.Min(MaxPageScale, Math.Max(MinPageScale, Double(args, "scale", DefaultPageScale)));
+
+            var image = await _gateway.GetPageImageAsync(id, page, scale, Optional(args, "file"), ct).ConfigureAwait(false);
+            var caption = "страница " + image.Page + " из " + image.Pages + ", " + image.PixelWidth + "x" + image.PixelHeight + " px";
+            var answer = new JObject
+            {
+                ["file"] = image.FileName,
+                ["page"] = image.Page,
+                ["pages"] = image.Pages,
+                ["pixelWidth"] = image.PixelWidth,
+                ["pixelHeight"] = image.PixelHeight,
+                ["scale"] = Math.Round(image.Scale, 3),
+                ["pageWidth"] = Math.Round(image.PageWidth, 1),
+                ["pageHeight"] = Math.Round(image.PageHeight, 1),
+                ["note"] = "Координаты x и y в пикселях картинки, начало слева сверху. Для замечаний передавай тот же page и scale=" + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + ".",
+            };
+            return McpToolResult.OkWithImages(answer.ToString(Newtonsoft.Json.Formatting.None), new[] { new ToolImage("image/png", image.Png, caption) });
+        }
+
+        private async Task<McpToolResult> GetRemarksAsync(JObject args, CancellationToken ct)
+        {
+            var ids = ObjectIds(args, MaxRemarkDocuments);
+            var max = Clamp(Int(args, "max", 1000), 1, 5000);
+            var table = await _gateway.GetRemarksAsync(ids, Bool(args, "geometry", false), ct).ConfigureAwait(false);
+            if (table.Rows.Count > max)
+            {
+                table.Note = (table.Note == null ? "" : table.Note + ". ") + "Замечаний " + table.Rows.Count + ", показаны первые " + max;
+                table.Rows.RemoveRange(max, table.Rows.Count - max);
+            }
+            return TableResult(table, "Замечания (" + table.Total + ")");
+        }
+
+        private static double Double(JObject args, string name, double fallback)
+        {
+            var token = args[name];
+            if (token == null || token.Type == JTokenType.Null)
+                return fallback;
+            return token.Type == JTokenType.Float || token.Type == JTokenType.Integer
+                ? (double)token
+                : double.TryParse((string)token, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+        }
+    }
+}
