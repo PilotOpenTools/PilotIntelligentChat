@@ -612,8 +612,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 total = chosen.Total;
                 if (chosen.Kind == SearchResultKind.Local)
                     note = "Ответил только локальный кэш клиента: список может быть неполным";
-                if (ids.Count == 0)
-                    note = (note == null ? "" : note + ". ") + "Поиск заданий не нашёл ничего (служебные объекты поиск может не видеть: для заданий объекта используй attached)";
+                note = (note == null ? "" : note + ". ") + "Поиск не видит только что созданные задания (индекс сервера отстаёт) и служебные объекты: задания объекта находятся через attached, новое задание по id из ответа create_task";
             }
 
             var loaded = await LoadManyAsync(ids.ToArray()).ConfigureAwait(false);
@@ -1007,7 +1006,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     table.Rows.Add(new object[]
                     {
                         chat.Id.ToString(), name, ChatKindName(chat.Type), list == null ? null : MembersText(list, me),
-                        last == null ? null : Short(MessageText(last), 80), last == null ? null : (last.ServerDateUtc ?? last.ClientDateUtc).ToLocalTime().ToString("s"),
+                        last == null ? null : Short(CurrentText(last, out _), 80), last == null ? null : (last.ServerDateUtc ?? last.ClientDateUtc).ToLocalTime().ToString("s"),
                         (long)info.UnreadMessagesNumber, objects.Count == 0 ? null : string.Join(", ", objects), chat.CreationDateUtc.ToLocalTime().ToString("s"),
                     });
                 }
@@ -1038,6 +1037,27 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 return "(" + message.Type + ")";
             }
+        }
+
+        /// <summary>Текст сообщения с учётом правок: клиент складывает правки (EditTextMessage) в RelatedMessages исходного сообщения, отдельной строкой они не приходят.</summary>
+        private static string CurrentText(IChatMessage m, out bool edited)
+        {
+            edited = false;
+            try
+            {
+                var edit = (m.RelatedMessages ?? new List<IChatMessage>()).Where(r => r.Type == MessageType.EditTextMessage)
+                    .OrderBy(r => r.ServerDateUtc ?? r.ClientDateUtc).LastOrDefault();
+                if (edit != null)
+                {
+                    edited = true;
+                    return MessageText(edit);
+                }
+            }
+            catch (Exception)
+            {
+                // правки не прочитались: показываем исходный текст
+            }
+            return MessageText(m);
         }
 
         private static bool IsTextual(IChatMessage m) =>
@@ -1088,11 +1108,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 var needle = query.Text?.Trim();
                 var found = rows.Where(p => IsTextual(p.Value))
-                    .Select(p => new { p.Key, Message = p.Value, Text = MessageText(p.Value) })
+                    .Select(p => { var text = CurrentText(p.Value, out var wasEdited); return new { p.Key, Message = p.Value, Text = text, Edited = wasEdited }; })
                     .Where(x => needle == null || x.Text.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
                     .OrderByDescending(x => x.Message.ServerDateUtc ?? x.Message.ClientDateUtc)
                     .ToList();
-                var table = new PilotTable { Columns = new[] { "id", "chatId", "chat", "at", "author", "type", "text", "replyTo", "attachments" }, Total = found.Count, Note = note };
+                var table = new PilotTable { Columns = new[] { "id", "chatId", "chat", "at", "author", "type", "text", "edited", "replyTo", "attachments" }, Total = found.Count, Note = note };
                 foreach (var x in found.Take(query.Max))
                 {
                     var m = x.Message;
@@ -1109,7 +1129,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     table.Rows.Add(new object[]
                     {
                         m.Id.ToString(), m.ChatId.ToString(), x.Key, (m.ServerDateUtc ?? m.ClientDateUtc).ToLocalTime().ToString("s"), PersonLabel(m.CreatorId), m.Type.ToString(),
-                        Short(x.Text, 2000), m.RelatedMessageId?.ToString(), attachments.Count == 0 ? null : string.Join(", ", attachments),
+                        Short(x.Text, 2000), x.Edited ? (object)true : null, m.RelatedMessageId?.ToString(), attachments.Count == 0 ? null : string.Join(", ", attachments),
                     });
                 }
                 return table;
