@@ -157,7 +157,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         public Task NotifyAsync(string title, string message, string icon, CancellationToken cancellation) => OnUi(() =>
         {
-            RequireDialogs().ShowBalloon(string.IsNullOrWhiteSpace(title) ? PilotProfile.Title : title, message, Icon(icon));
+            // ShowBalloon клиента на проверке Windows не показал (не зарегистрирован как отправитель уведомлений): рисуем своё окно.
+            ToastWindow.Show(string.IsNullOrWhiteSpace(title) ? PilotProfile.Title : title, message, icon);
             return 0;
         });
 
@@ -202,16 +203,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 case "calendar": return StandardTabType.WorkingDaysCalendar;
                 case "xps_merger": return StandardTabType.XpsMerger;
                 default: throw new PilotToolException("Неизвестная вкладка: " + name);
-            }
-        }
-
-        private static PilotBalloonIcon Icon(string name)
-        {
-            switch (name)
-            {
-                case "warning": return PilotBalloonIcon.Warning;
-                case "error": return PilotBalloonIcon.Error;
-                default: return PilotBalloonIcon.Info;
             }
         }
 

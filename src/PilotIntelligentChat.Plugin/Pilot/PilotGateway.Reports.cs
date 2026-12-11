@@ -84,7 +84,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
             if (request.SourceTypes != null)
             {
                 plan.SourceTypes = await OnUi(() => string.Join("; ", request.SourceTypes.Select(name => FindType(name).Name).Distinct())).ConfigureAwait(false);
-                lines.Add("Типы для меню «Построить отчёт»: " + plan.SourceTypes);
+                // Карточка уже показывает типы, как их назвал агент; повторяем только если имена пришлось уточнить (заголовок → системное имя).
+                if (plan.SourceTypes != string.Join("; ", request.SourceTypes))
+                    lines.Add("Системные имена типов: " + plan.SourceTypes);
             }
 
             lines.Add("Размер файла: " + request.Content.Length.ToString("N0", CultureInfo.GetCultureInfo("ru-RU")) + " байт");

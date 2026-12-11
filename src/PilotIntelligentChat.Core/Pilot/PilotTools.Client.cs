@@ -79,7 +79,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(dialog, "kind"), OpenDialogAsync);
 
             yield return ReadTool(g, "notify_user",
-                "Всплывающее уведомление клиента: после долгой работы, когда пользователь мог отойти от чата. До " + MaxNotifyLength + " символов.",
+                "Всплывающее уведомление в углу экрана: после долгой работы, когда пользователь мог отойти от чата. До " + MaxNotifyLength + " символов.",
                 Schema(new JObject
                 {
                     ["message"] = Str("Текст"),
