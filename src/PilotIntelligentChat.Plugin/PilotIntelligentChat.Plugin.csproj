@@ -53,6 +53,7 @@
   <ItemGroup>
     <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="PilotCore" />
     <Compile Include="..\PilotIntelligentChat.Markup\**\*.cs" Exclude="..\PilotIntelligentChat.Markup\obj\**;..\PilotIntelligentChat.Markup\bin\**" LinkBase="PilotMarkup" />
+    <EmbeddedResource Include="..\PilotIntelligentChat.Core\Reports\Samples\*.repx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Мост нужен только внешним движкам (OpenCode, Goose). Собираем его вместе с модулем и кладём в подпапку bridge. -->

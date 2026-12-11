@@ -204,6 +204,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return await ApplyEditAccessAsync(access).ConfigureAwait(false);
                 case UploadPlan upload:
                     return await ApplyUploadAsync(upload).ConfigureAwait(false);
+                case ReportPlan report:
+                    return await ApplySaveReportAsync(report).ConfigureAwait(false);
                 case RemarkPlan remarks:
                     return await ApplyAddRemarksAsync(remarks).ConfigureAwait(false);
                 default:

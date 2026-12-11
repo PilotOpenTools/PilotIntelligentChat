@@ -194,11 +194,11 @@ namespace PilotIntelligentChat.Core.Tests
 
             var read = Size(readOnly);
             var all = Size(readWrite);
-            var breakdown = string.Join(", ", new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks }.Select(g => g + "=" + Size(readWrite, g)));
+            var breakdown = string.Join(", ", new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports }.Select(g => g + "=" + Size(readWrite, g)));
 
-            Assert.True(read < 17000, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
-            Assert.True(all < 26000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
-            foreach (var group in new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks })
+            Assert.True(read < 19500, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(all < 30000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
+            foreach (var group in new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports })
                 Assert.True(Size(readWrite, group) < (group == PilotToolGroups.Read ? 10000 : 7000), "Группа «" + group + "» стала слишком большой: " + Size(readWrite, group) + " символов. По группам: " + breakdown);
         }
     }

@@ -344,6 +344,30 @@ namespace PilotIntelligentChat.Core.Pilot
         public double Scale { get; set; } = 1.5;
     }
 
+    /// <summary>Сохранение отчёта (.repx) в Pilot: новый объект в папке отчётов или новая версия файла существующего.</summary>
+    public sealed class SaveReportRequest
+    {
+        /// <summary>Существующий отчёт: записать новую версию его файла .repx. Пусто: создать новый объект.</summary>
+        public Guid? ObjectId { get; set; }
+
+        /// <summary>Идентификатор нового объекта (задаёт ядро, чтобы после записи знать, что создано).</summary>
+        public Guid NewObjectId { get; set; }
+
+        /// <summary>Файл .repx, который был у отчёта при открытии копии: если сейчас другой, отчёт изменили, запись не делается.</summary>
+        public Guid? ExpectedFileId { get; set; }
+
+        public string Name { get; set; }
+        public string FileName { get; set; }
+
+        /// <summary>Папка отчётов для нового отчёта; пусто: найти папку отчётов базы.</summary>
+        public Guid? ParentId { get; set; }
+
+        public byte[] Content { get; set; }
+
+        /// <summary>Строки карточки подтверждения от ядра: проверка и отличия. Шлюз добавляет свои (куда и под каким именем).</summary>
+        public string[] Summary { get; set; } = new string[0];
+    }
+
     /// <summary>Массовое изменение объектов: что сделать с каждым из <see cref="Ids"/>.</summary>
     public sealed class BulkEditRequest
     {
@@ -465,6 +489,9 @@ namespace PilotIntelligentChat.Core.Pilot
 
         /// <summary>Замечания документов таблицей: по строке на замечание.</summary>
         Task<PilotTable> GetRemarksAsync(Guid[] documentIds, bool withGeometry, CancellationToken cancellation);
+
+        /// <summary>План сохранения отчёта: проверяет объект, папку и тип, собирает карточку; запись идёт в ApplyAsync.</summary>
+        Task<WritePlan> PlanSaveReportAsync(SaveReportRequest request, CancellationToken cancellation);
 
         /// <summary>План рисования замечаний: проверяет документы, ищет текст, считает фигуры и собирает карточку; запись идёт в ApplyAsync.</summary>
         Task<WritePlan> PlanAddRemarksAsync(RemarkRequest request, CancellationToken cancellation);

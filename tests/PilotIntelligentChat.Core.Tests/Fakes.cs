@@ -348,6 +348,20 @@ namespace PilotIntelligentChat.Core.Tests
             return Task.FromResult(new WritePlan { Title = "Замечания", Lines = new[] { "Замечаний: " + request.Items.Count }, State = request });
         }
 
+        public SaveReportRequest LastSaveReport { get; private set; }
+
+        public Task<WritePlan> PlanSaveReportAsync(SaveReportRequest request, CancellationToken c)
+        {
+            LastSaveReport = request;
+            Calls.Add("plan_save_report");
+            return Task.FromResult(new WritePlan
+            {
+                Title = request.ObjectId == null ? "Создать отчёт" : "Сохранить отчёт новой версией",
+                Lines = new[] { "Отчёт: " + request.Name }.Concat(request.Summary ?? new string[0]).ToArray(),
+                State = request,
+            });
+        }
+
         public Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken c) => Batch("relations", "relations:" + id);
 
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)

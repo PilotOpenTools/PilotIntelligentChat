@@ -15,4 +15,9 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
+  <!-- Образцы отчётов Pilot: ресурсы модуля (в Plugin те же файлы подключены с тем же LogicalName). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Reports\Samples\*.repx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
