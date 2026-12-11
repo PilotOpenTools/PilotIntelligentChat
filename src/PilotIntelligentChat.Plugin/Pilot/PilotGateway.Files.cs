@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using Ascon.Pilot.SDK;
 using PilotIntelligentChat.Core.Pilot;
+using NetIntelligentChat.Core.Localization;
 
 namespace PilotIntelligentChat.Plugin.Pilot
 {
@@ -256,7 +257,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     lines.Add(Quote(Short(obj.Name, 40)) + ": " + string.Join(", ", obj.Files.Where(f => !f.Skip).Take(3).Select(f => f.FileName)));
                 if (plan.Objects.Count > 3)
                     lines.Add("…и ещё " + (plan.Objects.Count - 3) + " объектов");
-                return new WritePlan { Title = "Загрузить файлы в Pilot: " + toSend.Count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Загрузить файлы в Pilot: {0}", toSend.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -382,7 +383,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     lines.Add(Quote(Short(obj.Name, 40)) + ": " + string.Join(", ", obj.Files.Take(3).Select(f => f.Value)) + (obj.Files.Count > 3 ? " и ещё " + (obj.Files.Count - 3) : ""));
                 if (plan.Objects.Count > ExamplesShown)
                     lines.Add("…и ещё " + (plan.Objects.Count - ExamplesShown) + " объектов");
-                return new WritePlan { Title = "Убрать файлы из Pilot: " + count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Убрать файлы из Pilot: {0}", count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 

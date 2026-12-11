@@ -37,6 +37,9 @@ namespace PilotIntelligentChat.UiPreview
                 failures += Run(theme + "-pilot-welcome", () => Welcome(work, theme, output));
                 failures += Run(theme + "-pilot-settings-access", () => Settings(work, theme, output, "access"));
             }
+            // Английский интерфейс с профилем Pilot: тексты окна приходят из PilotEnglish.
+            failures += Run("en-light-pilot-welcome", () => Welcome(work, ThemeModes.Light, output, "en"));
+            failures += Run("en-dark-pilot-settings-general", () => Settings(work, ThemeModes.Dark, output, "general", "en"));
 
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
@@ -58,13 +61,13 @@ namespace PilotIntelligentChat.UiPreview
             }
         }
 
-        private static ChatHost CreateHost(string work, string theme)
+        private static ChatHost CreateHost(string work, string theme, string language = "ru")
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = PilotProfile.Create();
             var paths = ChatPaths.ForLocalAppData(root, profile.ProductId);
             paths.EnsureCreated();
-            var settings = new ChatSettings { Theme = theme };
+            var settings = new ChatSettings { Theme = theme, Language = language, AllowUnattendedWrites = true };
             settings.Providers.Clear();
             settings.Providers.Add(new BuiltInAgentSettings
             {
@@ -90,21 +93,21 @@ namespace PilotIntelligentChat.UiPreview
                 .Build();
         }
 
-        private static void Welcome(string work, string theme, string output)
+        private static void Welcome(string work, string theme, string output, string language = "ru")
         {
-            var host = CreateHost(work, theme);
+            var host = CreateHost(work, theme, language);
             var view = new ChatView(host);
-            Capture(view, 1280, 820, Path.Combine(output, theme + "-pilot-welcome.png"));
+            Capture(view, 1280, 820, Path.Combine(output, (language == "en" ? "en-" : "") + theme + "-pilot-welcome.png"));
         }
 
-        private static void Settings(string work, string theme, string output, string tab)
+        private static void Settings(string work, string theme, string output, string tab, string language = "ru")
         {
-            var host = CreateHost(work, theme);
+            var host = CreateHost(work, theme, language);
             var window = new SettingsWindow(host) { Width = 780, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
             window.ShowTab(tab);
             window.Show();
             Pump();
-            Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, theme + "-pilot-settings-" + tab + ".png"), window);
+            Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, (language == "en" ? "en-" : "") + theme + "-pilot-settings-" + tab + ".png"), window);
             window.Close();
         }
 

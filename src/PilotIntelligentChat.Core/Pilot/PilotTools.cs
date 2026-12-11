@@ -110,6 +110,18 @@ namespace PilotIntelligentChat.Core.Pilot
         private static ToolEntry WriteTool(string group, string name, string description, JObject schema, Func<JObject, CancellationToken, Task<McpToolResult>> handler) =>
             new ToolEntry { Group = group, Definition = new McpToolDefinition(name, description, schema, false), Handler = handler };
 
+        /// <summary>
+        /// Инструменты, чья карточка не отключается режимом «Без подтверждений»: bulk_edit (в нём есть удаление), edit_access (права доступа),
+        /// delete_files, а также всё, что уходит другим людям: сообщения чата, запросы подписей, задания и процессы.
+        /// </summary>
+        private static readonly HashSet<string> AlwaysConfirmed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "bulk_edit", "edit_access", "delete_files", "chat_send", "request_signatures", "create_task", "create_workflow",
+        };
+
+        /// <summary>true: карточка этого инструмента показывается даже в режиме «Без подтверждений».</summary>
+        public static bool AlwaysAsksConfirmation(string tool) => AlwaysConfirmed.Contains(tool);
+
         /// <summary>План → карточка подтверждения в клиенте → исполнение → ожидание ответа сервера.</summary>
         private async Task<McpToolResult> WriteAsync(Func<Task<WritePlan>> plan, string tool, CancellationToken ct, bool dryRun = false)
         {
@@ -117,8 +129,11 @@ namespace PilotIntelligentChat.Core.Pilot
             if (dryRun)
                 return McpToolResult.Ok(new { dryRun = true, title = prepared.Title, willShowUser = prepared.Lines, hint = "Ничего не изменено. Повтори вызов без dryRun, чтобы пользователь увидел карточку и подтвердил." });
 
-            var decision = await _confirmations.RequestAsync(
-                new ConfirmationRequest { Title = prepared.Title, Lines = prepared.Lines }, _confirmTimeout, ct).ConfigureAwait(false);
+            // В режиме «Без подтверждений» обычные изменения идут без карточки, а опасные (удаление, права, рассылки людям) подтверждаются всегда.
+            var request = new ConfirmationRequest { Title = prepared.Title, Lines = prepared.Lines };
+            var decision = AlwaysConfirmed.Contains(tool)
+                ? await _confirmations.RequestAsync(request, _confirmTimeout, ct).ConfigureAwait(false)
+                : await _mode.ConfirmWriteAsync(_confirmations, request, _confirmTimeout, ct, _log, tool).ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool, decision = decision.ToString() });
 
             switch (decision)

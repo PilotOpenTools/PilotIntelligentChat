@@ -1,4 +1,5 @@
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 using PilotIntelligentChat.Core.Pilot;
 
 namespace PilotIntelligentChat.Plugin.Hosting
@@ -14,7 +15,14 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public const string Title = "Чат с ИИ";
 
-        public static ChatProfile Create() => new ChatProfile
+        public static ChatProfile Create()
+        {
+            // Тексты окна, которые Pilot передаёт чату, переводятся по его таблице; язык интерфейса выбирает сам чат.
+            Loc.Register(LanguageCodes.English, PilotEnglish.Entries);
+            return CreateProfile();
+        }
+
+        private static ChatProfile CreateProfile() => new ChatProfile
         {
             ProductId = ProductId,
             AppName = "Pilot",
@@ -23,6 +31,8 @@ namespace PilotIntelligentChat.Plugin.Hosting
             ToolServerName = "pilot",
             AutomationPrefix = "PilotChat",
             SecretEnvironmentPrefixes = new[] { "PILOT_" },
+            // Пункт «Без подтверждений» в списке режимов виден, только если пользователь сам разрешил его в настройках. Удаление, права и рассылки людям подтверждаются всё равно.
+            OfferUnattendedWrites = true,
             ToolGroups = PilotToolGroups.Declared,
             SystemPrompt =
                 "Ты ассистент внутри клиента Pilot-ICE (СЭД/PDM) и работаешь от имени пользователя, вошедшего в клиент. Отвечай по-русски, кратко и по делу.\n" +
@@ -40,6 +50,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             {
                 InputPlaceholder = "Спросите агента о данных Pilot…",
                 ThemeFollowName = "Pilot",
+                LanguageFollowName = "Pilot",
                 WelcomeTitle = "Чем помочь в Pilot?",
                 WelcomeSubtitle = "Агент работает от вашей учётной записи и видит только то, что доступно вам: ищет объекты, читает атрибуты и структуру, видит выбранное в обозревателе.",
                 ContextLabel = "База",

@@ -51,6 +51,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Context(new ChatContext(clientInfo?.ConnectionString?.AbsolutePath.Trim('/'), clientInfo?.ConnectionString?.Host))
                 .Surface(new PilotTabSurface(tabs))
                 .HostTheme(() => PilotTheme.PrefersDark(dialogs, name => Chat?.Log.Write("host-theme", new { pilot = name })))
+                .HostLanguage(() => PilotLanguage.Current(ui.Thread, name => Chat?.Log.Write("host-language", new { culture = name })))
                 .Tools(services => new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo, extra),
                     services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy))

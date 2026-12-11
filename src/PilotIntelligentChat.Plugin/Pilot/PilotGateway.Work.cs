@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Ascon.Pilot.SDK;
 using Ascon.Pilot.SDK.Data;
 using PilotIntelligentChat.Core.Pilot;
+using NetIntelligentChat.Core.Localization;
 
 namespace PilotIntelligentChat.Plugin.Pilot
 {
@@ -302,7 +303,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     lines.Add(item.Label);
                 if (plan.Items.Count > ExamplesShown)
                     lines.Add("…и ещё " + (plan.Items.Count - ExamplesShown));
-                return new WritePlan { Title = (request.Remove ? "Удалить связи: " : "Связать объекты: ") + plan.Items.Count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = request.Remove ? Loc.F("Удалить связи: {0}", plan.Items.Count) : Loc.F("Связать объекты: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -443,7 +444,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     lines.Add(Quote(Short(item.Name, 40)) + ": файл " + item.FileName);
                 if (plan.Items.Count > ExamplesShown)
                     lines.Add("…и ещё " + (plan.Items.Count - ExamplesShown));
-                return new WritePlan { Title = "Запросить подписи: " + plan.Items.Count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Запросить подписи: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -736,7 +737,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     lines.Add(AttributeLines(plan.Attributes));
                 if (attachments.Length > 0)
                     lines.Add("Вложения: " + string.Join("; ", attachments.Take(4).Select(a => Quote(Short(loaded[a].DisplayName, 30)))) + (attachments.Length > 4 ? " и ещё " + (attachments.Length - 4) : ""));
-                return new WritePlan { Title = "Создать задание: " + plan.Items.Count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Создать задание: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -867,7 +868,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     lines.Add((i + 1) + ". " + string.Join(", ", plan.Stages[i].Tasks.Select(t => PositionLabel(t.Executor))));
                 if (attachments.Length > 0)
                     lines.Add("Вложения: " + string.Join("; ", attachments.Take(4).Select(a => Quote(Short(loaded[a].DisplayName, 30)))));
-                return new WritePlan { Title = "Создать процесс", Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.T("Создать процесс"), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -1240,7 +1241,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 lines.Add("Сообщение от вашего имени: «" + Short(plan.Text.Replace("\n", " "), 160) + "»");
             else if (!plan.IsNew)
                 throw new PilotToolException("Не задан text.");
-            return new WritePlan { Title = plan.IsNew ? "Создать чат" : "Отправить сообщение", Lines = lines.ToArray(), State = plan };
+            return new WritePlan { Title = plan.IsNew ? Loc.T("Создать чат") : Loc.T("Отправить сообщение"), Lines = lines.ToArray(), State = plan };
         }
 
         private async Task<WriteOutcome> ApplyChatSendAsync(ChatPlan plan)

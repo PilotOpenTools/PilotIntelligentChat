@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using Ascon.Pilot.SDK;
 using PilotIntelligentChat.Core.Pilot;
+using NetIntelligentChat.Core.Localization;
 
 namespace PilotIntelligentChat.Plugin.Pilot
 {
@@ -147,13 +148,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var parsed = Parse(attr.Type, value, attribute);
                 return new WritePlan
                 {
-                    Title = "Изменить атрибут",
+                    Title = Loc.T("Изменить атрибут"),
                     Lines = new[]
                     {
-                        "Объект: «" + obj.DisplayName + "»",
-                        "Атрибут: " + attr.Title + " (" + attr.Name + ")",
-                        "Было: " + Show(old),
-                        "Станет: " + Show(parsed),
+                        Loc.F("Объект: «{0}»", obj.DisplayName),
+                        Loc.F("Атрибут: {0} ({1})", attr.Title, attr.Name),
+                        Loc.F("Было: {0}", Show(old)),
+                        Loc.F("Станет: {0}", Show(parsed)),
                     },
                     State = new SetPlan { Id = id, Attribute = attribute, Type = attr.Type, Value = parsed },
                 };
@@ -168,7 +169,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 var type = FindType(typeName);
                 var plan = new CreatePlan { NewId = Guid.NewGuid(), ParentId = parentId, TypeName = type.Name };
-                var lines = new List<string> { "Тип: " + type.Title + " (" + type.Name + ")", "Внутри: «" + parent.DisplayName + "»" };
+                var lines = new List<string> { Loc.F("Тип: {0} ({1})", type.Title, type.Name), Loc.F("Внутри: «{0}»", parent.DisplayName) };
                 foreach (var pair in attributes)
                 {
                     var attr = type.Attributes.FirstOrDefault(a => a.Name == pair.Key)
@@ -179,7 +180,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     plan.Attributes.Add(new KeyValuePair<IAttribute, object>(attr, parsed));
                     lines.Add(attr.Title + " (" + attr.Name + "): " + Show(parsed));
                 }
-                return new WritePlan { Title = "Создать объект", Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.T("Создать объект"), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
