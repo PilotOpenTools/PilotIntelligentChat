@@ -252,4 +252,51 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal(new[] { 5.0, 5.0, 5.0 }, block.Advances);
         }
     }
+
+    public sealed class XpsDocumentTextTests
+    {
+        [Fact]
+        public void Document_text_follows_the_page_order_of_the_package()
+        {
+            var xps = XpsFixture.Package(
+                new List<(string, string)>
+                {
+                    ("1.fpage", XpsFixture.Page(100, 200, XpsFixture.Glyphs("по имени первая", 10, 30))),
+                    ("2.fpage", XpsFixture.Page(100, 200, XpsFixture.Glyphs("по имени вторая", 10, 30))),
+                },
+                new[] { "2.fpage", "1.fpage" });
+
+            var content = DocumentReader.Read("a.xps", xps);
+
+            Assert.Equal(new[] { "по имени вторая", "по имени первая" }, content.Pages.ToArray());
+            Assert.Null(content.Note);
+        }
+
+        [Fact]
+        public void Document_text_reads_pages_stored_as_pieces()
+        {
+            var page = XpsFixture.Page(100, 200, XpsFixture.Glyphs("слово", 10, 30));
+            var half = page.Length / 2;
+            var xps = XpsFixture.Zip(
+                ("Documents/1/Pages/1.fpage/[0].piece", page.Substring(0, half)),
+                ("Documents/1/Pages/1.fpage/[1].piece", page.Substring(half)));
+
+            var content = DocumentReader.Read("a.xps", xps);
+
+            Assert.Equal(new[] { "слово" }, content.Pages.ToArray());
+        }
+
+        [Fact]
+        public void Pages_without_a_text_layer_say_so_instead_of_claiming_there_are_no_pages()
+        {
+            var xps = XpsFixture.Package(new List<(string, string)> { ("1.fpage", XpsFixture.Page(100, 200, "<Path Data=\"M 0,0 L 10,10\"/>")) });
+
+            var content = DocumentReader.Read("чертёж.xps", xps);
+
+            Assert.Single(content.Pages);
+            Assert.Equal("", content.Pages[0]);
+            Assert.Contains("нет текстового слоя", content.Note);
+            Assert.Contains("get_page_image", content.Note);
+        }
+    }
 }

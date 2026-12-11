@@ -24,6 +24,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private OpenDocumentInfo _document;
         private SelectedObject[] _tasks;
         private SelectedObject[] _remarks;
+        private string _tasksAt;
+        private string _remarksAt;
 
         /// <summary>Вызывается из Build на UI-потоке клиента: читать IDataObject здесь безопасно.</summary>
         public void Update(ObjectsViewContext context, string source)
@@ -62,14 +64,20 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             var items = (context?.SelectedTasks ?? Enumerable.Empty<IDataObject>()).Select(Describe).ToArray();
             lock (_gate)
+            {
                 _tasks = items;
+                _tasksAt = DateTime.Now.ToString("HH:mm:ss");
+            }
         }
 
         public void UpdateRemarks(DocumentAnnotationsListContext context)
         {
             var items = (context?.SelectedAnnotations ?? Enumerable.Empty<IDataObject>()).Select(Describe).ToArray();
             lock (_gate)
+            {
                 _remarks = items;
+                _remarksAt = DateTime.Now.ToString("HH:mm:ss");
+            }
         }
 
         public SelectionInfo Snapshot(string activeTab, string[] tabs, ClientBrief client)
@@ -88,7 +96,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     CapturedAt = _at?.ToString("HH:mm:ss"),
                     Document = _document,
                     SelectedTasks = _tasks == null || _tasks.Length == 0 ? null : _tasks.Take(MaxShown).ToArray(),
+                    SelectedTasksAt = _tasks == null || _tasks.Length == 0 ? null : _tasksAt,
                     SelectedRemarks = _remarks == null || _remarks.Length == 0 ? null : _remarks.Take(MaxShown).ToArray(),
+                    SelectedRemarksAt = _remarks == null || _remarks.Length == 0 ? null : _remarksAt,
                     Client = client,
                 };
             }

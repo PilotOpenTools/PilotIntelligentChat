@@ -135,8 +135,13 @@ namespace PilotIntelligentChat.Core.Pilot
         /// <summary>Выбранные в списке заданий клиента.</summary>
         public SelectedObject[] SelectedTasks { get; set; }
 
+        /// <summary>Когда клиент последний раз прислал выбор заданий: список заданий не шлёт событий, значение может быть старым.</summary>
+        public string SelectedTasksAt { get; set; }
+
         /// <summary>Выбранные в списке замечаний документа.</summary>
         public SelectedObject[] SelectedRemarks { get; set; }
+
+        public string SelectedRemarksAt { get; set; }
 
         public ClientBrief Client { get; set; }
     }
@@ -175,9 +180,6 @@ namespace PilotIntelligentChat.Core.Pilot
 
         /// <summary>Показывать только объекты этих типов (имена типов).</summary>
         public string[] Types { get; set; } = new string[0];
-
-        /// <summary>Папка, в которой окно откроется.</summary>
-        public Guid? StartIn { get; set; }
     }
 
     public sealed class PickOrgUnitsRequest

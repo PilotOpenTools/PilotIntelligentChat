@@ -67,7 +67,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
         }
 
         /// <summary>Ждёт, пока сервер ответит по каждому объекту куска: принято, отклонено или нет ответа за время.</summary>
-        private async Task<Dictionary<Guid, ChunkResult>> WaitSettledAsync(Guid[] ids, Func<IDataObject, bool> expected, TimeSpan? timeoutOverride = null)
+        /// <param name="goneIsOk">
+        /// true для изменений, после которых объект может пропасть из видимых пользователю (права, перенос): исчезновение считается успехом.
+        /// false для создания и загрузки: у нового объекта «нет» значит «сервер ещё не прислал», ждём его появления.
+        /// </param>
+        private async Task<Dictionary<Guid, ChunkResult>> WaitSettledAsync(Guid[] ids, Func<IDataObject, bool> expected, TimeSpan? timeoutOverride = null, bool goneIsOk = false)
         {
             var results = new Dictionary<Guid, ChunkResult>();
             var pending = new HashSet<Guid>(ids);
@@ -78,6 +82,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return false;
                 if (o.State == DataState.NonExistent)
                 {
+                    if (!goneIsOk)
+                        return false;
                     results[o.Id] = new ChunkResult { Result = "ok", Message = "объект стал недоступен вам после изменения" };
                     pending.Remove(o.Id);
                     return pending.Count == 0;
@@ -86,7 +92,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return false;
                 if (o.SynchronizationState == SynchronizationState.SynchronizationAborted)
                 {
-                    results[o.Id] = new ChunkResult { Result = "rejected", Message = "сервер отклонил изменение" };
+                    results[o.Id] = new ChunkResult { Result = "rejected", Message = "сервер отклонил изменение (клиент мог показать окно ошибки: нажми в нём «Удалить изменения», иначе чтение вернёт несохранённое значение)" };
                     pending.Remove(o.Id);
                     return pending.Count == 0;
                 }
@@ -335,7 +341,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 }).ConfigureAwait(false);
 
                 var byId = chunk.ToDictionary(i => i.Id);
-                var settled = await WaitSettledAsync(chunk.Select(i => i.Id).ToArray(), o => byId.TryGetValue(o.Id, out var item) && Matches(o, item)).ConfigureAwait(false);
+                var settled = await WaitSettledAsync(chunk.Select(i => i.Id).ToArray(), o => byId.TryGetValue(o.Id, out var item) && Matches(o, item), goneIsOk: true).ConfigureAwait(false);
                 foreach (var pair in settled)
                     results[pair.Key] = pair.Value;
                 stopped = settled.Values.Any(r => r.Result == "rejected");
@@ -656,7 +662,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return 0;
                 }).ConfigureAwait(false);
 
-                var settled = await WaitSettledAsync(chunk.Select(i => i.Id).ToArray(), o => AccessMatches(o, plan)).ConfigureAwait(false);
+                var settled = await WaitSettledAsync(chunk.Select(i => i.Id).ToArray(), o => AccessMatches(o, plan), goneIsOk: true).ConfigureAwait(false);
                 foreach (var pair in settled)
                     results[pair.Key] = pair.Value;
                 stopped = settled.Values.Any(r => r.Result == "rejected");

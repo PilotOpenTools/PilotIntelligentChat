@@ -202,42 +202,42 @@ namespace PilotIntelligentChat.Core.Documents
 
         private static DocumentContent ReadXps(byte[] bytes)
         {
-            using (var zip = OpenZip(bytes))
+            var content = new DocumentContent { Kind = "xps" };
+            // Страницы берём так же, как рисование замечаний: по порядку из FixedDocument, с разобранными кусками .piece.
+            foreach (var xpsPage in XpsPackage.Pages(bytes))
             {
-                var content = new DocumentContent { Kind = "xps" };
-                foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase)).OrderBy(e => Number(e.FullName)))
+                var glyphs = new List<Tuple<double, double, string>>();
+                foreach (var glyph in xpsPage.Document.Descendants().Where(e => e.Name.LocalName == "Glyphs"))
                 {
-                    var glyphs = new List<Tuple<double, double, string>>();
-                    foreach (var glyph in LoadEntry(entry).Descendants().Where(e => e.Name.LocalName == "Glyphs"))
-                    {
-                        var text = (string)glyph.Attribute("UnicodeString");
-                        if (string.IsNullOrEmpty(text))
-                            continue;
-                        glyphs.Add(Tuple.Create(Coordinate(glyph, "OriginY"), Coordinate(glyph, "OriginX"), text));
-                    }
-
-                    // Строки собираются кластерами по вертикали: фрагменты одной строки чуть расходятся по Y, поэтому округления мало.
-                    var lines = new List<List<Tuple<double, double, string>>>();
-                    foreach (var glyph in glyphs.OrderBy(g => g.Item1))
-                    {
-                        var line = lines.LastOrDefault();
-                        if (line == null || Math.Abs(glyph.Item1 - line[0].Item1) > 3)
-                            lines.Add(line = new List<Tuple<double, double, string>>());
-                        line.Add(glyph);
-                    }
-                    var page = new StringBuilder();
-                    foreach (var line in lines)
-                    {
-                        if (page.Length > 0)
-                            page.Append('\n');
-                        page.Append(string.Join(" ", line.OrderBy(g => g.Item2).Select(g => g.Item3)));
-                    }
-                    content.Pages.Add(page.ToString());
+                    var text = (string)glyph.Attribute("UnicodeString");
+                    if (string.IsNullOrEmpty(text))
+                        continue;
+                    glyphs.Add(Tuple.Create(Coordinate(glyph, "OriginY"), Coordinate(glyph, "OriginX"), text));
                 }
-                if (content.Pages.Count == 0)
-                    throw new InvalidDataException("В XPS нет страниц.");
-                return content;
+
+                // Строки собираются кластерами по вертикали: фрагменты одной строки чуть расходятся по Y, поэтому округления мало.
+                var lines = new List<List<Tuple<double, double, string>>>();
+                foreach (var glyph in glyphs.OrderBy(g => g.Item1))
+                {
+                    var line = lines.LastOrDefault();
+                    if (line == null || Math.Abs(glyph.Item1 - line[0].Item1) > 3)
+                        lines.Add(line = new List<Tuple<double, double, string>>());
+                    line.Add(glyph);
+                }
+                var page = new StringBuilder();
+                foreach (var line in lines)
+                {
+                    if (page.Length > 0)
+                        page.Append('\n');
+                    page.Append(string.Join(" ", line.OrderBy(g => g.Item2).Select(g => g.Item3)));
+                }
+                content.Pages.Add(page.ToString());
             }
+            if (content.Pages.Count == 0)
+                throw new InvalidDataException("В XPS нет страниц.");
+            if (content.Pages.All(p => p.Length == 0))
+                content.Note = "На страницах нет текстового слоя (чертёж или скан): текст не извлечь. Страницу можно посмотреть через get_page_image.";
+            return content;
         }
 
         private static double Coordinate(XElement glyph, string name)

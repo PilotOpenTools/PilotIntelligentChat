@@ -73,14 +73,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 }
                 else
                 {
-                    var folders = await SearchTableAsync(new ObjectQuery { TypeName = ReportFolderTypeName, Max = 50 },
-                        new Projection { Fields = new[] { "id", "name", "path" } }, cancellation).ConfigureAwait(false);
-                    if (folders.Rows.Count == 0)
-                        throw new PilotToolException("Папка отчётов (тип " + ReportFolderTypeName + ") в базе не найдена. Укажи parentId.");
-                    var pathColumn = Array.IndexOf(folders.Columns, "path");
-                    var chosen = folders.Rows.OrderBy(r => pathColumn >= 0 ? Convert.ToString(r[pathColumn], CultureInfo.InvariantCulture).Length : 0).First();
-                    plan.ParentId = Guid.Parse(Convert.ToString(chosen[Array.IndexOf(folders.Columns, "id")], CultureInfo.InvariantCulture));
-                    lines.Add("Папка отчётов: " + Convert.ToString(chosen[Array.IndexOf(folders.Columns, "name")], CultureInfo.InvariantCulture) + (folders.Rows.Count > 1 ? " (из " + folders.Rows.Count + " найденных; другую укажи parentId)" : ""));
+                    var found = await FindReportFoldersAsync(cancellation).ConfigureAwait(false);
+                    if (found.Count == 0)
+                        throw new PilotToolException("Папка отчётов (тип " + ReportFolderTypeName + ") не найдена ни поиском, ни среди объектов корня. Укажи parentId.");
+                    plan.ParentId = found[0].Id;
+                    lines.Add("Папка отчётов: " + found[0].Name + (found.Count > 1 ? " (из " + found.Count + " найденных; другую укажи parentId)" : ""));
                 }
                 lines.Insert(0, "Новый отчёт: " + request.Name + " (файл " + plan.FileName + ")");
             }
@@ -88,6 +85,37 @@ namespace PilotIntelligentChat.Plugin.Pilot
             lines.Add("Размер файла: " + request.Content.Length.ToString("N0", CultureInfo.GetCultureInfo("ru-RU")) + " байт");
             lines.AddRange(request.Summary ?? new string[0]);
             return new WritePlan { Title = plan.Update ? "Сохранить отчёт новой версией" : "Создать отчёт", Lines = lines.ToArray(), State = plan };
+        }
+
+        /// <summary>
+        /// Папки отчётов: сначала поиск по типу, затем прямые потомки корня базы. Поиск служебные папки не видит
+        /// (на демо-базе папка отчётов лежит под корнем и поиском не находится). Ближайшие к корню первыми.
+        /// </summary>
+        private async Task<List<FoundFolder>> FindReportFoldersAsync(CancellationToken cancellation)
+        {
+            var result = new List<FoundFolder>();
+            var folders = await SearchTableAsync(new ObjectQuery { TypeName = ReportFolderTypeName, Max = 50 },
+                new Projection { Fields = new[] { "id", "name", "path" } }, cancellation).ConfigureAwait(false);
+            var idColumn = Array.IndexOf(folders.Columns, "id");
+            var nameColumn = Array.IndexOf(folders.Columns, "name");
+            var pathColumn = Array.IndexOf(folders.Columns, "path");
+            foreach (var row in folders.Rows.OrderBy(r => pathColumn >= 0 ? Convert.ToString(r[pathColumn], CultureInfo.InvariantCulture).Length : 0))
+                result.Add(new FoundFolder { Id = Guid.Parse(Convert.ToString(row[idColumn], CultureInfo.InvariantCulture)), Name = Convert.ToString(row[nameColumn], CultureInfo.InvariantCulture) });
+            if (result.Count > 0)
+                return result;
+
+            var root = await LoadOneAsync(SystemObjectIds.RootObjectId).ConfigureAwait(false);
+            var children = await LoadAsync(await OnUi(() => root.Children.Take(500).ToArray()).ConfigureAwait(false)).ConfigureAwait(false);
+            return await OnUi(() => children.Values
+                .Where(c => c.State != DataState.NonExistent && c.Type?.Name == ReportFolderTypeName)
+                .OrderBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                .Select(c => new FoundFolder { Id = c.Id, Name = c.DisplayName }).ToList()).ConfigureAwait(false);
+        }
+
+        private sealed class FoundFolder
+        {
+            public Guid Id;
+            public string Name;
         }
 
         private async Task<WriteOutcome> ApplySaveReportAsync(ReportPlan plan)

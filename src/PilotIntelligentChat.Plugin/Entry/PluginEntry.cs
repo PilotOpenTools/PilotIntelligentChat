@@ -101,4 +101,25 @@ namespace PilotIntelligentChat.Plugin.Entry
         {
         }
     }
+
+    /// <summary>Те же списки, но через панель инструментов: она перестраивается при смене выбора, а меню строится только по правому клику.</summary>
+    [Export(typeof(IToolbar<TasksViewContext2>))]
+    public sealed class TasksToolbar : IToolbar<TasksViewContext2>
+    {
+        public void Build(IToolbarBuilder builder, TasksViewContext2 context) => PilotChatHost.Current?.Selection.UpdateTasks(context);
+
+        public void OnToolbarItemClick(string name, TasksViewContext2 context)
+        {
+        }
+    }
+
+    [Export(typeof(IToolbar<DocumentAnnotationsListContext>))]
+    public sealed class RemarksToolbar : IToolbar<DocumentAnnotationsListContext>
+    {
+        public void Build(IToolbarBuilder builder, DocumentAnnotationsListContext context) => PilotChatHost.Current?.Selection.UpdateRemarks(context);
+
+        public void OnToolbarItemClick(string name, DocumentAnnotationsListContext context)
+        {
+        }
+    }
 }

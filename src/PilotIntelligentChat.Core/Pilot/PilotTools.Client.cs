@@ -38,7 +38,6 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["info"] = Str("Подсказка: что выбрать"),
                 ["multi"] = Flag("Несколько объектов (по умолчанию да)"),
                 ["types"] = StrList("Только объекты этих типов (имена из list_types)"),
-                ["startIn"] = Str("GUID папки, где открыть окно"),
             };
             yield return ReadTool(g, "pick_objects",
                 "Окно выбора объектов Pilot у пользователя: когда объект проще показать, чем назвать. Ждёт выбора. Ответ набором sN; cancelled: ничего не выбрано, окно не повторяй.",
@@ -120,14 +119,6 @@ namespace PilotIntelligentChat.Core.Pilot
                 Multi = Bool(args, "multi", true),
                 Types = Strings(args, "types"),
             };
-            var start = Optional(args, "startIn");
-            if (start != null)
-            {
-                if (!Guid.TryParse(start, out var parsed))
-                    throw new PilotToolException("Параметр startIn не GUID");
-                request.StartIn = parsed;
-            }
-
             var ids = await _gateway.PickObjectsAsync(request, ct).ConfigureAwait(false);
             if (ids == null || ids.Length == 0)
                 return McpToolResult.Ok(new { cancelled = true, hint = "Пользователь закрыл окно, ничего не выбрав. Не открывай окно снова, спроси, что ему нужно." });

@@ -31,25 +31,22 @@ namespace PilotIntelligentChat.Plugin.Pilot
         public Task<Guid[]> PickObjectsAsync(PickObjectsRequest request, CancellationToken cancellation) => OnUi(() =>
         {
             var dialogs = RequireDialogs();
-            var options = Options(dialogs.NewOptions(), request.Caption, request.OkButton, request.Info, request.Multi);
+            // Клиент без подписи подставляет «Вложить»: для выбора объектов это сбивает.
+            var options = Options(dialogs.NewOptions(), request.Caption, string.IsNullOrWhiteSpace(request.OkButton) ? "Выбрать" : request.OkButton, request.Info, request.Multi);
 
             IEnumerable<IDataObject> picked;
             if (request.Types.Length > 0)
             {
                 var typeIds = request.Types.Select(name => FindType(name).Id).Distinct().ToArray();
-                picked = request.StartIn.HasValue
-                    ? dialogs.ShowDocumentsSelectorByObjectTypeDialogAndNavigate(typeIds, request.StartIn.Value, options)
-                    : dialogs.ShowDocumentsSelectorByObjectTypeDialog(typeIds, options);
+                picked = dialogs.ShowDocumentsSelectorByObjectTypeDialog(typeIds, options);
             }
             else
             {
-                picked = request.StartIn.HasValue
-                    ? dialogs.ShowDocumentsSelectorDialogAndNavigate(request.StartIn.Value, options)
-                    : dialogs.ShowDocumentsSelectorDialog(options);
+                picked = dialogs.ShowDocumentsSelectorDialog(options);
             }
 
             var ids = (picked ?? Enumerable.Empty<IDataObject>()).Select(o => o.Id).ToArray();
-            _log?.Invoke("pick-objects", new { picked = ids.Length, types = request.Types.Length, start = request.StartIn.HasValue });
+            _log?.Invoke("pick-objects", new { picked = ids.Length, types = request.Types.Length });
             return ids;
         });
 

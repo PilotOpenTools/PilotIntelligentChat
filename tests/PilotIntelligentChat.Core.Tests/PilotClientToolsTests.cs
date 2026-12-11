@@ -149,19 +149,17 @@ namespace PilotIntelligentChat.Core.Tests
         public async Task Pick_objects_passes_the_options_and_publishes_the_choice_as_a_set()
         {
             var (tools, gateway) = Create();
-            var folder = Guid.NewGuid();
             var picked = new[] { Guid.NewGuid(), Guid.NewGuid() };
             gateway.PickedObjects = picked;
             var store = new DataSetStore();
 
-            var json = await Call(tools, "pick_objects", Args(("caption", "Выберите чертежи"), ("okButton", "Взять"), ("info", "Отметьте листы"), ("multi", false), ("types", new[] { "Document", "Folder" }), ("startIn", folder.ToString())), store);
+            var json = await Call(tools, "pick_objects", Args(("caption", "Выберите чертежи"), ("okButton", "Взять"), ("info", "Отметьте листы"), ("multi", false), ("types", new[] { "Document", "Folder" })), store);
 
             Assert.Equal("Выберите чертежи", gateway.LastPickObjects.Caption);
             Assert.Equal("Взять", gateway.LastPickObjects.OkButton);
             Assert.Equal("Отметьте листы", gateway.LastPickObjects.Info);
             Assert.False(gateway.LastPickObjects.Multi);
             Assert.Equal(new[] { "Document", "Folder" }, gateway.LastPickObjects.Types);
-            Assert.Equal(folder, gateway.LastPickObjects.StartIn);
             Assert.Equal(picked, gateway.LastIds);
             Assert.NotNull(store.Get((string)json["set"]));
         }
@@ -174,18 +172,8 @@ namespace PilotIntelligentChat.Core.Tests
             var json = await Call(tools, "pick_objects", Args());
 
             Assert.True(gateway.LastPickObjects.Multi);
-            Assert.Null(gateway.LastPickObjects.StartIn);
             Assert.True((bool)json["cancelled"]);
             Assert.DoesNotContain(gateway.Calls, c => c.StartsWith("get_objects"));
-        }
-
-        [Fact]
-        public async Task Pick_objects_rejects_a_bad_start_folder()
-        {
-            var (tools, gateway) = Create();
-
-            Assert.Contains("startIn", await Fail(tools, "pick_objects", Args(("startIn", "не гуид"))));
-            Assert.DoesNotContain("pick_objects", gateway.Calls);
         }
 
         [Fact]
