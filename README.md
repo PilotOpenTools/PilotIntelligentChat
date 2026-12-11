@@ -52,6 +52,7 @@ Debug-сборка на Windows сама копирует модуль в пап
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Устройство модуля, потоки, встроенный и внешние агенты |
 | [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) | Общий чат: модули, подключение к своему приложению, тесты |
+| [docs/tools.md](docs/tools.md) | Инструменты Pilot для агента: группы, запись, отчёты, контекст клиента |
 | [docs/security.md](docs/security.md) | Куда уходят данные, как защищены ключи и запись, что не защищено |
 | [docs/usage.md](docs/usage.md) | Настройки, режимы, типичные сообщения об ошибках |
 | [docs/testing.md](docs/testing.md) | Автотесты, проверка на клиенте, идентификаторы UI для автоматизации |
