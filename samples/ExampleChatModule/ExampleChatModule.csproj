@@ -2,14 +2,21 @@
 
   <!--
     Образец стороннего модуля Pilot, который подключает свои инструменты к чату с ИИ.
-    Сборка чата в zip модуля не попадает: ссылка только для компиляции (Private=false), в клиенте типы даёт модуль чата.
-    В своём модуле вместо ProjectReference подключите пакет: <PackageReference Include="PilotIntelligentChat.Contracts" Version="..." />.
+    В своём модуле вместо этого подключите пакет с исходниками контракта (общей сборки чата у модуля нет и быть не должно):
+      <PackageReference Include="PilotIntelligentChat.Contracts" Version="..." />
+    Образец компилирует те же файлы прямо из репозитория, чтобы CI собирал его без пакета.
   -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>ExampleChatModule.ext2</AssemblyName>
     <RootNamespace>ExampleChatModule</RootNamespace>
   </PropertyGroup>
+
+  <Import Project="..\..\src\PilotIntelligentChat.Contracts\ContractSources.props" />
+
+  <ItemGroup>
+    <Compile Include="@(ContractSource)" Link="Contract\%(Filename)%(Extension)" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0">
@@ -18,7 +25,6 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <ProjectReference Include="..\..\src\PilotIntelligentChat.Contracts\PilotIntelligentChat.Contracts.csproj" Private="false" />
   </ItemGroup>
 
   <ItemGroup>

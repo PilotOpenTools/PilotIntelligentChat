@@ -1,52 +1,44 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Сборка только для компиляции: контракт, через который другие модули Pilot отдают чату свои инструменты
+    Пакет NuGet только с исходниками: контракт, через который другие модули Pilot отдают чату свои инструменты
     (IChatToolSource, IChatToolBuilder, ChatToolSources, ToolArgs, ToolFailure, ConfirmationRequest).
-    Имя сборки то же, что у модуля чата (PilotIntelligentChat.ext2): в клиенте её загружает сам модуль чата, и типы у всех модулей общие.
-    Поэтому в zip сторонних модулей эту сборку класть нельзя: вторая копия даст конфликт типов (так же устроен Pilot.ClientSdk).
-    Исходники те же, что в модуле чата (подмодуль external/NetIntelligentChat): расхождений между контрактом и модулем быть не может.
+    Файлы попадают в проект потребителя как Compile (contentFiles) и собираются в его сборку. Общей сборки нет: клиент Pilot
+    грузит модули по порядку имён папок, а модуль, который ссылается на ещё не загруженную сборку, не стартует.
+    Связь с чатом идёт строками через данные домена приложения (см. SharedToolSources), порядок загрузки не важен.
+    Исходники те же, что в модуле чата (подмодуль external/NetIntelligentChat): расхождения контракта и чата исключены.
   -->
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
-    <AssemblyName>PilotIntelligentChat.ext2</AssemblyName>
-    <RootNamespace>NetIntelligentChat.Core</RootNamespace>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
-  </PropertyGroup>
-
-  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <PackageId>PilotIntelligentChat.Contracts</PackageId>
-    <Description>Контракт для модулей Pilot, которые подключают свои инструменты к чату с ИИ (PilotIntelligentChat). Только для компиляции: в клиенте сборку загружает модуль чата.</Description>
-    <PackageTags>pilot;pilot-ice;ai;chat;tools</PackageTags>
+    <Description>Контракт для модулей Pilot, которые подключают свои инструменты к чату с ИИ (PilotIntelligentChat). Пакет с исходниками: файлы компилируются в сборку вашего модуля, общей сборки нет.</Description>
+    <PackageTags>pilot;pilot-ice;ai;chat;tools;contentFiles</PackageTags>
     <IsPackable>true</IsPackable>
     <IncludeBuildOutput>false</IncludeBuildOutput>
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackReferenceAssembly</TargetsForTfmSpecificContentInPackage>
-    <!-- NU5128/NU5131: в пакете нет lib/ - так и задумано, сборка только для компиляции -->
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <ContentTargetFolders>contentFiles</ContentTargetFolders>
+    <!-- NU5128: в пакете нет lib/ и ref/ - так и задумано, сборки в пакете нет -->
     <NoWarn>$(NoWarn);NU5128;NU5131</NoWarn>
   </PropertyGroup>
 
-  <Target Name="PackReferenceAssembly">
-    <ItemGroup>
-      <TfmSpecificPackageFile Include="$(OutputPath)$(AssemblyName).dll;$(OutputPath)$(AssemblyName).xml" PackagePath="ref/$(TargetFramework)" />
-    </ItemGroup>
-  </Target>
-
-  <PropertyGroup>
-    <NicRoot>$(MSBuildThisFileDirectory)..\..\external\NetIntelligentChat\src\NetIntelligentChat.Core\</NicRoot>
-  </PropertyGroup>
+  <Import Project="ContractSources.props" />
 
   <ItemGroup>
+    <!-- Newtonsoft.Json уже загружен клиентом: потребитель не должен копировать его в свой zip -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
   </ItemGroup>
 
-  <!-- Только то, что нужно сторонним модулям. Остальное ядро чата им не видно. -->
   <ItemGroup>
-    <Compile Include="$(NicRoot)Extensibility\*.cs" LinkBase="Extensibility" />
-    <Compile Include="$(NicRoot)Tools\ToolArgs.cs" LinkBase="Tools" />
-    <Compile Include="$(NicRoot)Host\Confirmation.cs" LinkBase="Host" />
+    <Content Include="@(ContractSource)"
+             Pack="true"
+             PackagePath="contentFiles/cs/any/PilotIntelligentChat.Contracts/"
+             BuildAction="Compile"
+             PackageCopyToOutput="false"
+             CopyToOutputDirectory="Never"
+             Visible="false" />
   </ItemGroup>
 
 </Project>

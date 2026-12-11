@@ -1,11 +1,13 @@
 using System.ComponentModel.Composition;
 using Ascon.Pilot.SDK;
+using NetIntelligentChat.Core.Extensibility;
 
 namespace ExampleChatModule
 {
     /// <summary>
-    /// Стартовый класс модуля: клиент создаёт его при запуске и передаёт сервисы SDK. Здесь модуль один раз регистрирует свой источник
-    /// инструментов в чате. Если у пользователя нет модуля чата, регистрация молча пропускается, остальное в модуле работает.
+    /// Стартовый класс модуля: клиент создаёт его при запуске и передаёт сервисы SDK. Здесь модуль один раз публикует свой источник
+    /// инструментов. Публикация идёт строками через данные домена приложения: она не зависит от порядка загрузки модулей, а если
+    /// у пользователя нет модуля чата, просто никого не ждёт.
     /// </summary>
     [Export(typeof(IDataPlugin))]
     public sealed class ExampleStartup : IDataPlugin
@@ -13,7 +15,7 @@ namespace ExampleChatModule
         [ImportingConstructor]
         public ExampleStartup(IObjectsRepository repository)
         {
-            ChatRegistration.Register(() => new ExampleToolSource(repository));
+            ChatToolSources.Register(new ExampleToolSource(repository));
         }
     }
 }

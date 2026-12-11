@@ -40,14 +40,17 @@ namespace ExampleChatModule
                     return new { person.DisplayName, person.Login };
                 })
                 .Read("notes", "Заметки, которые модуль запомнил.", ToolArgs.Schema(new JObject()),
-                    (args, ct) => Task.FromResult<object>(_notes.ToArray()))
+                    (args, ct) => { lock (_notes) return Task.FromResult<object>(_notes.ToArray()); })
                 .Write("remember", "Запоминает заметку в модуле (до закрытия клиента).",
                     ToolArgs.Schema(new JObject { ["text"] = ToolArgs.Str("Текст заметки") }, "text"),
                     args => new ConfirmationRequest { Title = "запомнить заметку", Lines = new[] { ToolArgs.Required(args, "text") } },
                     (args, ct) =>
                     {
-                        _notes.Add(ToolArgs.Required(args, "text"));
-                        return Task.FromResult<object>(new { ok = true, total = _notes.Count });
+                        lock (_notes)
+                        {
+                            _notes.Add(ToolArgs.Required(args, "text"));
+                            return Task.FromResult<object>(new { ok = true, total = _notes.Count });
+                        }
                     });
         }
     }
