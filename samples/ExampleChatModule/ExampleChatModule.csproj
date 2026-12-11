@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Образец стороннего модуля Pilot, который подключает свои инструменты к чату с ИИ.
+    Сборка чата в zip модуля не попадает: ссылка только для компиляции (Private=false), в клиенте типы даёт модуль чата.
+    В своём модуле вместо ProjectReference подключите пакет: <PackageReference Include="PilotIntelligentChat.Contracts" Version="..." />.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>ExampleChatModule.ext2</AssemblyName>
+    <RootNamespace>ExampleChatModule</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <ProjectReference Include="..\..\src\PilotIntelligentChat.Contracts\PilotIntelligentChat.Contracts.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationFramework" />
+  </ItemGroup>
+
+</Project>
