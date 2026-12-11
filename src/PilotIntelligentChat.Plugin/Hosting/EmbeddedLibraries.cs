@@ -15,11 +15,14 @@ namespace PilotIntelligentChat.Plugin.Hosting
         private static readonly object Gate = new object();
         private static readonly Dictionary<string, Assembly> Loaded = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
         private static bool _installed;
+        private static Action<string, string> _trace;
 
-        public static void Install()
+        public static void Install(Action<string, string> trace = null)
         {
             lock (Gate)
             {
+                if (trace != null)
+                    _trace = trace;
                 if (_installed)
                     return;
                 _installed = true;
@@ -56,7 +59,16 @@ namespace PilotIntelligentChat.Plugin.Hosting
                             break;
                         read += n;
                     }
-                    return Loaded[simpleName] = Assembly.Load(bytes);
+                    var assembly = Loaded[simpleName] = Assembly.Load(bytes);
+                    try
+                    {
+                        _trace?.Invoke(simpleName, assembly.GetName().Version?.ToString());
+                    }
+                    catch (Exception ex) when (!(ex is OutOfMemoryException))
+                    {
+                        // журнал не должен мешать загрузке библиотеки
+                    }
+                    return assembly;
                 }
             }
         }

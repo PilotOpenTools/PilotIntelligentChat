@@ -154,6 +154,18 @@ namespace PilotIntelligentChat.Core.Tests
 
             Assert.Equal(1.235, (double)json["scale"], 3);
             Assert.Contains("scale=1.235", (string)json["note"]);
+            Assert.Contains("Масштаб уменьшен с 4 до 1.235", (string)json["note"]);
+        }
+
+        [Fact]
+        public async Task A_rounding_difference_in_the_scale_is_not_reported_as_a_reduction()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.PageImageResult = new PageImage { Png = new byte[] { 0x89, 1 }, FileName = "a.pdf", Kind = "pdf", Page = 1, Pages = 1, PixelWidth = 1190, PixelHeight = 1685, Scale = 1.4995, PageWidth = 793, PageHeight = 1122 };
+
+            var json = await Call(tools, "get_page_image", new JObject { ["id"] = _document.ToString(), ["scale"] = 1.5 });
+
+            Assert.DoesNotContain("уменьшен", (string)json["note"]);
         }
 
         // ---- чтение замечаний ----

@@ -30,7 +30,7 @@ namespace PilotIntelligentChat.Core.Documents
 
     /// <summary>
     /// Текст страниц XPS с координатами и поиск фразы. Координаты считаются по элементам Glyphs с учётом RenderTransform;
-    /// ширина символов берётся из Indices. Естественные ширины шрифта не используются, поэтому выделение в конце строки может быть чуть шире текста.
+    /// ширина символов берётся из Indices, а где их нет, из вшитого шрифта (XpsFontWidths).
     /// </summary>
     public static class XpsText
     {
@@ -46,7 +46,7 @@ namespace PilotIntelligentChat.Core.Documents
                     continue;
                 foreach (var glyph in root.Descendants().Where(e => e.Name.LocalName == "Glyphs"))
                 {
-                    var block = ToBlock(glyph, root, i + 1);
+                    var block = ToBlock(glyph, root, i + 1, pages[i].Fonts);
                     if (block != null)
                         result.Add(block);
                 }
@@ -54,7 +54,7 @@ namespace PilotIntelligentChat.Core.Documents
             return result;
         }
 
-        private static XpsTextBlock ToBlock(XElement glyph, XElement root, int page)
+        private static XpsTextBlock ToBlock(XElement glyph, XElement root, int page, IReadOnlyDictionary<string, XpsFontWidths> fonts)
         {
             var text = glyph.Attribute("UnicodeString")?.Value;
             if (text != null && text.StartsWith("{}", StringComparison.Ordinal))
@@ -77,7 +77,11 @@ namespace PilotIntelligentChat.Core.Documents
             var point = Apply(chain, originX, originY);
             var scale = ScaleX(chain);
             var effectiveSize = fontSize * scale;
-            var advances = ParseAdvances(glyph.Attribute("Indices")?.Value, text.Length, fontSize, scale);
+            XpsFontWidths font = null;
+            var fontUri = glyph.Attribute("FontUri")?.Value;
+            if (fontUri != null && fonts != null)
+                fonts.TryGetValue(fontUri, out font);
+            var advances = ParseAdvances(glyph.Attribute("Indices")?.Value, text, fontSize, scale, font, out var exact);
             return new XpsTextBlock
             {
                 Text = text,
@@ -87,7 +91,7 @@ namespace PilotIntelligentChat.Core.Documents
                 FontSize = effectiveSize,
                 Page = page,
                 Advances = advances,
-                ExactAdvances = !string.IsNullOrEmpty(glyph.Attribute("Indices")?.Value),
+                ExactAdvances = exact,
             };
         }
 
@@ -246,15 +250,37 @@ namespace PilotIntelligentChat.Core.Documents
         /// <summary>
         /// Ширины символов из Indices: «[(символов:глифов)]глиф,ширина[,u,v]» через «;», ширина в сотых долях размера шрифта.
         /// Кластер «(n:m)»: n символов на m глифов, суммарная ширина делится поровну между символами.
+        /// Где Indices нет или ширина в записи не задана, берётся обычная ширина символа из вшитого шрифта; если шрифта нет, полразмера шрифта.
+        /// <paramref name="exact"/>: все ширины настоящие (из Indices или из шрифта), и по зазору между блоками можно судить о пробеле.
         /// </summary>
-        private static double[] ParseAdvances(string indices, int count, double fontSize, double scaleX)
+        private static double[] ParseAdvances(string indices, string text, double fontSize, double scaleX, XpsFontWidths font, out bool exact)
         {
+            var count = text.Length;
             var advances = new double[count];
-            var fallback = fontSize * 0.5 * scaleX;
+            var allKnown = true;
+
+            // ширина count символов с позиции from: из шрифта, иначе оценка
+            double Natural(int from, int n)
+            {
+                double sum = 0;
+                for (var k = from; k < from + n && k < count; k++)
+                {
+                    if (char.IsLowSurrogate(text[k]) && k > 0 && char.IsHighSurrogate(text[k - 1]))
+                        continue; // ширина пары уже учтена у старшей половины
+                    var code = char.IsHighSurrogate(text[k]) && k + 1 < count && char.IsLowSurrogate(text[k + 1]) ? char.ConvertToUtf32(text[k], text[k + 1]) : text[k];
+                    var em = font?.Advance(code);
+                    if (em == null)
+                        allKnown = false;
+                    sum += (em ?? 0.5) * fontSize * scaleX;
+                }
+                return sum;
+            }
+
             if (string.IsNullOrEmpty(indices))
             {
                 for (var k = 0; k < count; k++)
-                    advances[k] = fallback;
+                    advances[k] = Natural(k, 1);
+                exact = allKnown;
                 return advances;
             }
 
@@ -264,19 +290,24 @@ namespace PilotIntelligentChat.Core.Documents
             {
                 if (e >= entries.Length)
                 {
-                    advances[i++] = fallback;
+                    advances[i] = Natural(i, 1);
+                    i++;
                     continue;
                 }
                 var cluster = Cluster(entries[e]);
+                var n = Math.Min(cluster.Item1, count - i);
                 double sum = 0;
                 for (var g = 0; g < cluster.Item2 && e + g < entries.Length; g++)
-                    sum += EntryAdvance(entries[e + g], fontSize, scaleX) ?? fallback;
+                {
+                    var advance = EntryAdvance(entries[e + g], fontSize, scaleX);
+                    sum += advance ?? Natural(i, n) / cluster.Item2;
+                }
                 e += cluster.Item2;
-                var n = Math.Min(cluster.Item1, count - i);
                 for (var k = 0; k < n; k++)
                     advances[i + k] = sum / n;
                 i += n;
             }
+            exact = allKnown;
             return advances;
         }
 

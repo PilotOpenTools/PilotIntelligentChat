@@ -202,6 +202,8 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             if (image.Kind == "pdf")
                 answer["kind"] = "pdf";
+            if (image.Scale < scale * 0.97)
+                answer["note"] = "Масштаб уменьшен с " + scale.ToString(CultureInfo.InvariantCulture) + " до " + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + ": картинка не больше 2400 px по длинной стороне. " + (string)answer["note"];
             return McpToolResult.OkWithImages(answer.ToString(Newtonsoft.Json.Formatting.None), new[] { new ToolImage("image/png", image.Png, caption) });
         }
 

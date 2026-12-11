@@ -45,7 +45,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
         {
             var ui = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             Selection = new SelectionState();
-            PdfSupport.Install();
+            PdfSupport.Install((name, version) => Chat?.Log.Write("embedded-library", new { name, version }));
 
             var builder = new ChatHostBuilder(PilotProfile.Create(), ui)
                 .Context(new ChatContext(clientInfo?.ConnectionString?.AbsolutePath.Trim('/'), clientInfo?.ConnectionString?.Host))

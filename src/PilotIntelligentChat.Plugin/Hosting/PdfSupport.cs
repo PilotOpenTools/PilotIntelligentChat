@@ -9,9 +9,10 @@ namespace PilotIntelligentChat.Plugin.Hosting
     /// <summary>Подключает чтение PDF: сначала загрузчик вшитых сборок, потом PdfPig. Если библиотека не загрузилась, инструменты скажут об этом понятно.</summary>
     internal static class PdfSupport
     {
-        public static void Install()
+        /// <param name="trace">Вызывается, когда клиент не нашёл сборку сам и она взята из ресурсов модуля (имя и версия): в журнале видно, что PdfPig загружена.</param>
+        public static void Install(Action<string, string> trace = null)
         {
-            EmbeddedLibraries.Install();
+            EmbeddedLibraries.Install(trace);
             DocumentReader.PdfReader = Read;
         }
 

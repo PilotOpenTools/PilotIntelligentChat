@@ -20,6 +20,9 @@ namespace PilotIntelligentChat.Core.Documents
 
         public string Path { get; }
         public XDocument Document { get; }
+
+        /// <summary>Ширины символов шрифтов страницы по значению FontUri из Glyphs (только те, что удалось разобрать).</summary>
+        public IReadOnlyDictionary<string, XpsFontWidths> Fonts { get; internal set; } = new Dictionary<string, XpsFontWidths>();
     }
 
     /// <summary>
@@ -75,12 +78,60 @@ namespace PilotIntelligentChat.Core.Documents
                     }
                     if (result.Count == 0)
                         throw new InvalidDataException("В XPS нет страниц.");
+                    LoadFonts(zip, result, budget);
                     return result;
                 }
             }
             catch (Exception ex) when (ex is System.Xml.XmlException || ex is InvalidOperationException || ex is IOException || ex is NullReferenceException)
             {
                 throw new InvalidDataException("Файл не похож на XPS: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Вшитые шрифты страниц: по ним считаются ширины символов у текста без Indices. Шрифт, который не читается или слишком велик, пропускается:
+        /// текст тогда читается с оценочными ширинами, как раньше.
+        /// </summary>
+        private static void LoadFonts(ZipArchive zip, List<XpsPage> pages, Budget budget)
+        {
+            var cache = new Dictionary<string, XpsFontWidths>(StringComparer.OrdinalIgnoreCase);
+            foreach (var page in pages)
+            {
+                var fonts = new Dictionary<string, XpsFontWidths>(StringComparer.Ordinal);
+                var uris = page.Document.Descendants().Where(e => e.Name.LocalName == "Glyphs").Select(e => (string)e.Attribute("FontUri"))
+                    .Where(u => !string.IsNullOrEmpty(u)).Distinct(StringComparer.Ordinal).ToList();
+                foreach (var uri in uris)
+                {
+                    string part;
+                    try
+                    {
+                        var hash = uri.IndexOf('#');
+                        part = Resolve(page.Path, hash >= 0 ? uri.Substring(0, hash) : uri);
+                    }
+                    catch (UriFormatException)
+                    {
+                        continue;
+                    }
+                    if (!cache.TryGetValue(part, out var widths))
+                    {
+                        widths = null;
+                        var entry = zip.Entries.FirstOrDefault(e => e.FullName.Equals(part, StringComparison.OrdinalIgnoreCase));
+                        if (entry != null)
+                        {
+                            try
+                            {
+                                widths = XpsFontWidths.FromPart(ReadEntries(new[] { entry }, part, budget), part);
+                            }
+                            catch (InvalidDataException)
+                            {
+                            }
+                        }
+                        cache[part] = widths;
+                    }
+                    if (widths != null)
+                        fonts[uri] = widths;
+                }
+                page.Fonts = fonts;
             }
         }
 
