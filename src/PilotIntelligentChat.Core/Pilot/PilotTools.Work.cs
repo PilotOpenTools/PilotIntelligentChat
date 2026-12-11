@@ -20,19 +20,18 @@ namespace PilotIntelligentChat.Core.Pilot
             const string g = PilotToolGroups.Work;
 
             yield return ReadTool(g, "find_tasks",
-                "Задания Pilot, доступные пользователю: название, состояние, инициатор, исполнитель, срок, вложения. Фильтры: слова, executor и initiator (логин, имя или me), state (Assigned, InProgress, OnValidation, Completed, Revoked), tag, сроки, вложение. Ответ набором sN.",
+                "Задания Pilot (объекты типов task_*): название, состояние, инициатор, исполнитель, срок, вложения. Фильтры: слова, executor и initiator (me, логин, имя, должность), state, сроки, создано; attached: задания, прикреплённые к объекту. Ответ набором sN.",
                 Schema(new JObject
                 {
-                    ["query"] = Str("Слова из названия и описания"),
-                    ["executor"] = Str("Исполнитель: логин, имя, id или me"),
+                    ["query"] = Str("Слова из атрибутов задания"),
+                    ["executor"] = Str("Исполнитель: логин, имя, id, должность или me"),
                     ["initiator"] = Str("Инициатор"),
-                    ["state"] = Str("Assigned, InProgress, OnValidation, Completed или Revoked"),
-                    ["tag"] = Str("Тег"),
+                    ["state"] = Str("Название состояния задания (get_workflow_states)"),
                     ["deadlineFrom"] = Str("Срок не раньше, 2026-12-31"),
                     ["deadlineTo"] = Str("Срок не позже"),
                     ["createdFrom"] = Str("Создано не раньше"),
                     ["createdTo"] = Str("Создано не позже"),
-                    ["attached"] = Str("GUID объекта-вложения"),
+                    ["attached"] = Str("GUID объекта: задания с ним во вложениях"),
                     ["max"] = Num("До 500, по умолчанию 50"),
                 }), FindTasksAsync);
 
@@ -65,43 +64,45 @@ namespace PilotIntelligentChat.Core.Pilot
                 async (args, ct) => TableResult(await _gateway.GetSettingsAsync(Optional(args, "key"), ct).ConfigureAwait(false), "Настройки", 50));
 
             yield return WriteTool(g, "create_task",
-                "Создать задание: каждому исполнителю своё. executors: должности или пользователи (название, логин, id; find_org_units, find_people). Срок и вложения (объекты Pilot) по желанию. Одна карточка подтверждения.",
+                "Создать задание: каждому исполнителю своё. Задание это объект типа task_*, название и прочее задаются атрибутами типа (list_types filter=task_, get_type). executors: должности или пользователи (find_org_units, find_people). Вложения: объекты Pilot. Одна карточка подтверждения.",
                 Schema(new JObject
                 {
-                    ["title"] = Str("Название задания"),
-                    ["description"] = Str("Описание"),
+                    ["type"] = Str("Тип task_*; пусто: единственный в базе"),
+                    ["attributes"] = new JObject { ["type"] = "object", ["description"] = "Атрибут типа: значение (название, описание…)", ["additionalProperties"] = new JObject { ["type"] = "string" } },
                     ["executors"] = StrList("Исполнители: должность, пользователь или id"),
+                    ["initiator"] = Str("Инициатор; по умолчанию вы"),
                     ["deadline"] = Str("Срок, 2026-12-31 или с временем"),
                     ["attachments"] = StrList("GUID объектов-вложений"),
-                    ["kind"] = Str("Task (по умолчанию), Agreement (согласование) или Acquaintance (ознакомление)"),
-                    ["auditors"] = StrList("Контролирующие: должности"),
-                    ["tags"] = StrList("Теги"),
                     ["dryRun"] = Flag("Только показать, что будет создано"),
-                }, "title", "executors"), CreateTaskAsync);
+                }, "executors"), CreateTaskAsync);
 
             yield return WriteTool(g, "create_workflow",
-                "Создать процесс: название, описание, вложения и стадии по порядку; в каждой стадии executors (должности) и kind. Одна карточка подтверждения.",
+                "Создать процесс: объект workflow_* со стадиями stage_* и заданиями task_* по исполнителю в каждой. Типы: workflow_*, stage_*, task_* (если в базе один, можно не указывать). Одна карточка подтверждения.",
                 Schema(new JObject
                 {
-                    ["title"] = Str("Название процесса"),
-                    ["description"] = Str("Описание"),
-                    ["attachments"] = StrList("GUID объектов-вложений"),
+                    ["type"] = Str("Тип workflow_*"),
+                    ["stageType"] = Str("Тип стадии stage_*"),
+                    ["taskType"] = Str("Тип заданий task_*"),
+                    ["attributes"] = new JObject { ["type"] = "object", ["description"] = "Атрибуты процесса", ["additionalProperties"] = new JObject { ["type"] = "string" } },
+                    ["initiator"] = Str("Инициатор; по умолчанию вы"),
+                    ["attachments"] = StrList("GUID объектов-вложений процесса"),
                     ["stages"] = new JObject
                     {
                         ["type"] = "array",
-                        ["description"] = "Стадии: {executors: [должности], kind: Task|Agreement|Acquaintance}",
+                        ["description"] = "Стадии по порядку: {executors: [должности], attributes: {атрибуты заданий стадии}}",
                         ["items"] = new JObject { ["type"] = "object" },
                     },
                     ["dryRun"] = Flag("Только показать, что будет создано"),
-                }, "title", "stages"), CreateWorkflowAsync);
+                }, "stages"), CreateWorkflowAsync);
 
             yield return WriteTool(g, "chat_send",
-                "Написать в чат от вашего имени или создать чат. chat: существующий чат (chat_list), либо newName и members для нового (kind group, personal или object с objects). replyTo добавляет цитату сообщения; править и удалять сообщения SDK не умеет. Одна карточка подтверждения.",
+                "Написать в чат от вашего имени или создать чат. chat: существующий чат (chat_list), либо newName и members для нового (kind group, personal или object с objects). replyTo: ответ на сообщение; edit: заменить текст своего сообщения. Удалять сообщения нельзя. Одна карточка подтверждения.",
                 Schema(new JObject
                 {
                     ["chat"] = Str("GUID чата"),
                     ["text"] = Str("Текст сообщения"),
-                    ["replyTo"] = Str("GUID сообщения для цитаты"),
+                    ["replyTo"] = Str("GUID сообщения, на которое отвечаем"),
+                    ["edit"] = Str("GUID своего сообщения: заменить его текст на text"),
                     ["newName"] = Str("Название нового чата"),
                     ["newDescription"] = Str("Описание нового чата"),
                     ["kind"] = Str("Вид нового чата: group (по умолчанию), personal, object"),
@@ -119,7 +120,6 @@ namespace PilotIntelligentChat.Core.Pilot
                 Executor = Optional(args, "executor"),
                 Initiator = Optional(args, "initiator"),
                 State = Optional(args, "state"),
-                Tag = Optional(args, "tag"),
                 DeadlineFrom = Date(args, "deadlineFrom"),
                 DeadlineTo = Date(args, "deadlineTo", true),
                 CreatedFrom = Date(args, "createdFrom"),
@@ -185,19 +185,15 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             var request = new NewTaskRequest
             {
-                Title = Required(args, "title"),
-                Description = Optional(args, "description"),
+                Type = Optional(args, "type"),
+                Attributes = Attributes(args, "attributes"),
                 Executors = Strings(args, "executors"),
+                Initiator = Optional(args, "initiator"),
                 Deadline = Date(args, "deadline"),
                 Attachments = Guids(args, "attachments"),
-                Kind = Optional(args, "kind"),
-                Auditors = Strings(args, "auditors"),
-                Tags = Strings(args, "tags"),
             };
             if (request.Executors.Length == 0)
                 throw new PilotToolException("Не заданы исполнители: executors (должности или пользователи).");
-            if (request.Kind != null && !new[] { "task", "agreement", "acquaintance" }.Contains(request.Kind.ToLowerInvariant()))
-                throw new PilotToolException("kind: Task, Agreement или Acquaintance.");
             return await WriteAsync(() => _gateway.PlanCreateTasksAsync(request, ct), "create_task", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
         }
 
@@ -205,23 +201,23 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             var request = new NewWorkflowRequest
             {
-                Title = Required(args, "title"),
-                Description = Optional(args, "description"),
+                Type = Optional(args, "type"),
+                StageType = Optional(args, "stageType"),
+                TaskType = Optional(args, "taskType"),
+                Attributes = Attributes(args, "attributes"),
+                Initiator = Optional(args, "initiator"),
                 Attachments = Guids(args, "attachments"),
             };
             if (!(args["stages"] is JArray stages) || stages.Count == 0)
-                throw new PilotToolException("Не заданы стадии: stages [{executors, kind}].");
+                throw new PilotToolException("Не заданы стадии: stages [{executors}].");
             foreach (var token in stages)
             {
                 if (!(token is JObject stage))
-                    throw new PilotToolException("В stages нужны объекты {executors, kind}.");
+                    throw new PilotToolException("В stages нужны объекты {executors, attributes}.");
                 var executors = Strings(stage, "executors");
                 if (executors.Length == 0)
                     throw new PilotToolException("В каждой стадии нужны executors.");
-                var kind = Optional(stage, "kind");
-                if (kind != null && !new[] { "task", "agreement", "acquaintance" }.Contains(kind.ToLowerInvariant()))
-                    throw new PilotToolException("kind стадии: Task, Agreement или Acquaintance.");
-                request.Stages.Add(new StageRequest { Executors = executors, Kind = kind });
+                request.Stages.Add(new StageRequest { Executors = executors, Attributes = Attributes(stage, "attributes") });
             }
             return await WriteAsync(() => _gateway.PlanCreateWorkflowAsync(request, ct), "create_workflow", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
         }
@@ -250,6 +246,17 @@ namespace PilotIntelligentChat.Core.Pilot
                 if (!Guid.TryParse(reply, out var id))
                     throw new PilotToolException("Параметр replyTo не GUID");
                 request.ReplyTo = id;
+            }
+            var edit = Optional(args, "edit");
+            if (edit != null)
+            {
+                if (!Guid.TryParse(edit, out var id))
+                    throw new PilotToolException("Параметр edit не GUID");
+                request.Edit = id;
+                if (request.ChatId == null)
+                    throw new PilotToolException("Для edit укажи chat: чат, где лежит сообщение.");
+                if (request.ReplyTo != null)
+                    throw new PilotToolException("edit и replyTo вместе нельзя.");
             }
             if (request.ChatId == null && request.NewName == null && request.NewKind != "personal")
                 throw new PilotToolException("Укажи chat (GUID из chat_list) или newName для нового чата.");

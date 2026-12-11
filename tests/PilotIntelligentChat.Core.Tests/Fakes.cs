@@ -291,14 +291,14 @@ namespace PilotIntelligentChat.Core.Tests
         {
             LastNewTask = request;
             Calls.Add("plan_task:" + request.Executors.Length);
-            return Task.FromResult(new WritePlan { Title = "Задание", Lines = new[] { request.Title }, State = request });
+            return Task.FromResult(new WritePlan { Title = "Задание", Lines = new[] { request.Type ?? "task" }, State = request });
         }
 
         public Task<WritePlan> PlanCreateWorkflowAsync(NewWorkflowRequest request, CancellationToken c)
         {
             LastNewWorkflow = request;
             Calls.Add("plan_workflow:" + request.Stages.Count);
-            return Task.FromResult(new WritePlan { Title = "Процесс", Lines = new[] { request.Title }, State = request });
+            return Task.FromResult(new WritePlan { Title = "Процесс", Lines = new[] { request.Type ?? "workflow" }, State = request });
         }
 
         public Task<PilotTable> GetChatsAsync(ChatQuery query, CancellationToken c)

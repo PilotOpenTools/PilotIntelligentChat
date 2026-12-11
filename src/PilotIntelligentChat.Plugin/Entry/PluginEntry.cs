@@ -20,12 +20,11 @@ namespace PilotIntelligentChat.Plugin.Entry
             [Import(AllowDefault = true)] IClientInfo clientInfo,
             [Import(AllowDefault = true)] IPilotDialogService dialogs,
             [Import(AllowDefault = true)] IFileProvider files,
-            [Import(AllowDefault = true)] ITaskModifier taskModifier,
             [Import(AllowDefault = true)] IMessagesRepository messages,
             [Import(AllowDefault = true)] IMessageBuilder messageBuilder,
             [Import(AllowDefault = true)] IPersonalSettings personalSettings)
         {
-            var extra = new PilotServices { Tasks = taskModifier, Messages = messages, MessageBuilder = messageBuilder, Settings = personalSettings };
+            var extra = new PilotServices { Messages = messages, MessageBuilder = messageBuilder, Settings = personalSettings };
             PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo, dialogs, files, extra);
         }
 

@@ -10,10 +10,6 @@ using Ascon.Pilot.SDK;
 using Ascon.Pilot.SDK.Data;
 using PilotIntelligentChat.Core.Pilot;
 
-// Старая модель заданий (ITaskModifier, ITaskObject, TaskFields…) помечена в SDK 26.20 как устаревшая без замены в публичном SDK,
-// поэтому предупреждения об устаревании здесь отключены сознательно; сервис подключается с AllowDefault, при его отсутствии будет понятная ошибка.
-#pragma warning disable CS0612, CS0618
-
 namespace PilotIntelligentChat.Plugin.Pilot
 {
     /// <summary>
@@ -383,6 +379,12 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         // ---- запросы подписи ----
 
+        // IFile.Signatures помечен в SDK устаревшим (рекомендуют SignatureRequests), но только он показывает запрошенные подписи по должности и роли: проверено на клиенте 26.20.
+#pragma warning disable CS0618
+        private static bool HasSignatureRequest(IFile file, int positionId, string role) =>
+            file.Signatures.Any(s => s.PositionId == positionId && string.Equals(s.Role, role, StringComparison.OrdinalIgnoreCase));
+#pragma warning restore CS0618
+
         private sealed class SignatureItem
         {
             public Guid Id;
@@ -427,7 +429,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         problems.Add(Quote(o.DisplayName) + ": нет файла «" + request.File + "» (есть: " + string.Join(", ", files.Take(5).Select(f => f.Name)) + ")");
                         continue;
                     }
-                    if (file.Signatures.Any(s => s.PositionId == plan.PositionId && string.Equals(s.Role, plan.Role, StringComparison.OrdinalIgnoreCase)))
+                    if (HasSignatureRequest(file, plan.PositionId, plan.Role))
                     {
                         problems.Add(Quote(o.DisplayName) + ": запрос этой должности и роли уже есть");
                         continue;
@@ -479,7 +481,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var settled = await WaitSettledAsync(chunk.Select(i => i.Id).ToArray(), o =>
                     byId.TryGetValue(o.Id, out var item) && (o.ActualFileSnapshot?.Files ?? new System.Collections.ObjectModel.ReadOnlyCollection<IFile>(new List<IFile>()))
                         .Any(f => string.Equals(f.Name, item.FileName, StringComparison.OrdinalIgnoreCase)
-                                  && f.Signatures.Any(s => s.PositionId == plan.PositionId && string.Equals(s.Role, plan.Role, StringComparison.OrdinalIgnoreCase)))).ConfigureAwait(false);
+                                  && HasSignatureRequest(f, plan.PositionId, plan.Role))).ConfigureAwait(false);
                 foreach (var pair in settled)
                     results[pair.Key] = pair.Value;
                 stopped = settled.Values.Any(r => r.Result == "rejected");
@@ -487,115 +489,179 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return BulkOutcome(ReportItems(plan.Items, i => i.Id, i => i.Name), results, timer);
         }
 
-        // ---- задания ----
+        // ---- задания и процессы ----
+        // Новая модель Pilot: задание это объект типа task_* без родителя (атрибуты initiator, executor, state, deadlineDate, вложения связью TaskAttachments),
+        // процесс это workflow_*, в нём стадии stage_* (атрибут order), в стадиях задания task_*. Старый SDK-путь через ITaskModifier клиент 26.20 отвечает «Use next task instead».
 
-        private async Task<Dictionary<Guid, ITaskObject>> LoadTasksAsync(Guid[] ids)
+        private static bool IsOfFamily(IType type, string prefix) =>
+            type != null && !type.IsDeleted && !string.IsNullOrEmpty(type.Name) && type.Name.StartsWith(prefix, StringComparison.Ordinal);
+
+        private IType PickType(string requested, string prefix, string what)
         {
-            var found = new Dictionary<Guid, ITaskObject>();
-            if (ids.Length == 0)
-                return found;
-            var pending = new HashSet<Guid>(ids);
-            await ObservableWait.RunAsync<ITaskObject>(_ui, () => _repository.SubscribeTasks(ids), t =>
+            if (!string.IsNullOrWhiteSpace(requested))
             {
-                if (t == null || (t.DataState != DataState.Loaded && t.DataState != DataState.NonExistent))
-                    return false;
-                if (pending.Remove(t.Id))
-                    found[t.Id] = t;
-                return pending.Count == 0;
-            }, LoadTimeout).ConfigureAwait(false);
-            return found;
+                var type = FindType(requested);
+                if (!IsOfFamily(type, prefix))
+                    throw new PilotToolException("Тип «" + type.Name + "» не годится для " + what + ": имя должно начинаться с «" + prefix + "». Типы: list_types filter=" + prefix);
+                return type;
+            }
+            var all = _repository.GetTypes().Where(t => IsOfFamily(t, prefix)).OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
+            if (all.Count == 1)
+                return all[0];
+            if (all.Count == 0)
+                throw new PilotToolException("В базе нет типов «" + prefix + "…» для " + what + ".");
+            throw new PilotToolException("В базе несколько типов для " + what + ": " + string.Join(", ", all.Take(8).Select(t => t.Name + " «" + t.Title + "»")) + ". Укажи type.");
+        }
+
+        private static readonly string[] SystemTaskNames =
+        {
+            SystemTaskAttributes.INITIATOR_POSITION, SystemTaskAttributes.RESPONSIBLE_POSITION, SystemTaskAttributes.EXECUTOR_POSITION, SystemTaskAttributes.DATE_OF_ASSIGNMENT,
+            SystemTaskAttributes.DEADLINE_DATE, SystemTaskAttributes.DATE_OF_COMPLETION, SystemTaskAttributes.DATE_OF_REVOCATION, SystemTaskAttributes.STATE,
+            SystemTaskAttributes.STAGE_ORDER, SystemTaskAttributes.AUTO_COMPLETE_PARENT, SystemTaskAttributes.ATTACHMENTS,
+        };
+
+        /// <summary>Атрибуты типа из аргументов: проверка имён и значений; обязательные несистемные атрибуты должны быть заданы.</summary>
+        private List<KeyValuePair<IAttribute, object>> ParseTypeAttributes(IType type, IDictionary<string, string> values, bool requireObligatory)
+        {
+            var result = new List<KeyValuePair<IAttribute, object>>();
+            foreach (var pair in values ?? new Dictionary<string, string>())
+            {
+                var attr = type.Attributes.FirstOrDefault(a => a.Name == pair.Key)
+                           ?? throw new PilotToolException("У типа " + type.Name + " нет атрибута " + pair.Key + ". Посмотри get_type.");
+                if (attr.IsService || SystemTaskNames.Contains(attr.Name))
+                    throw new PilotToolException("Атрибут " + pair.Key + " служебный: исполнитель, инициатор, срок и состояние задаются отдельными параметрами.");
+                result.Add(new KeyValuePair<IAttribute, object>(attr, Parse(attr.Type, pair.Value, pair.Key)));
+            }
+            if (requireObligatory)
+            {
+                var missing = type.Attributes.Where(a => a.IsObligatory && !a.IsService && !SystemTaskNames.Contains(a.Name) && result.All(r => r.Key.Name != a.Name)).ToList();
+                if (missing.Count > 0)
+                    throw new PilotToolException("У типа " + type.Name + " не заданы обязательные атрибуты: " + string.Join(", ", missing.Take(6).Select(a => a.Name + " («" + a.Title + "»)")) + ". Передай их в attributes.");
+            }
+            return result;
+        }
+
+        private static string AttributeLines(List<KeyValuePair<IAttribute, object>> attributes) =>
+            string.Join("; ", attributes.Take(4).Select(a => a.Key.Title + ": " + Short(Show(a.Value), 40))) + (attributes.Count > 4 ? " …" : "");
+
+        private static void SetTaskStart(IObjectBuilder builder, int initiator)
+        {
+            builder.SetAttribute(SystemTaskAttributes.STATE, SystemStates.TASK_NONE_STATE_ID);
+            builder.SetAttribute(SystemTaskAttributes.INITIATOR_POSITION, new[] { initiator });
+        }
+
+        private async Task<Dictionary<Guid, IDataObject>> RequireLoadedAsync(Guid[] ids, string what)
+        {
+            var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
+            var missing = ids.Where(a => !loaded.TryGetValue(a, out var o) || o.State != DataState.Loaded).ToList();
+            if (missing.Count > 0)
+                throw new PilotToolException(what + " не найдены или недоступны: " + string.Join(", ", missing.Take(5)));
+            return loaded;
         }
 
         public async Task<PilotTable> FindTasksAsync(TaskQuery query, CancellationToken cancellation)
         {
-            if (_search == null)
-                throw new PilotToolException("Поиск недоступен в этом клиенте");
-
-            var filtered = query.Executor != null || query.Initiator != null || query.State != null || query.DeadlineFrom != null || query.DeadlineTo != null || query.Attached != null;
-            var raw = filtered ? Math.Max(query.Max, 500) : query.Max;
-            var builder = await OnUi(() =>
+            var ids = new List<Guid>();
+            string note = null;
+            long total;
+            if (query.Attached != null)
             {
-                var qb = _search.GetTaskQueryBuilder().MaxResults(raw);
-                if (!string.IsNullOrWhiteSpace(query.Text))
-                    qb = qb.Must(TaskFields.AllText.Be(query.Text));
-                if (!string.IsNullOrWhiteSpace(query.Tag))
-                    qb = qb.Must(TaskFields.Tag.Be(query.Tag));
-                if (query.CreatedFrom != null || query.CreatedTo != null)
-                    qb = qb.Must(TaskFields.CreatedDate.BeInRange(query.CreatedFrom != null ? Utc(query.CreatedFrom.Value) : new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-                        query.CreatedTo != null ? Utc(query.CreatedTo.Value) : DateTime.UtcNow.AddDays(2)));
-                return qb;
-            }).ConfigureAwait(false);
-
-            ISearchResult remote = null, local = null;
-            await ObservableWait.RunAsync<ISearchResult>(_ui, () => _search.Search2(builder), r =>
+                var doc = await LoadOneAsync(query.Attached.Value).ConfigureAwait(false);
+                ids = await OnUi(() => doc.Relations.Where(r => r.Type == ObjectRelationType.TaskAttachments).Select(r => r.TargetId).Distinct().ToList()).ConfigureAwait(false);
+                total = ids.Count;
+            }
+            else
             {
-                if (r == null)
-                    return false;
-                if (r.Kind == SearchResultKind.Remote)
+                if (_search == null)
+                    throw new PilotToolException("Поиск недоступен в этом клиенте");
+                var raw = Math.Min(Math.Max(query.Max, 200), 500);
+                var builder = await OnUi(() =>
                 {
-                    remote = r;
-                    return true;
-                }
-                local = r;
-                return false;
-            }, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            var chosen = remote ?? local;
-            if (chosen == null)
-                throw new PilotToolException("Pilot не ответил на поиск заданий");
+                    var typeIds = _repository.GetTypes().Where(t => IsOfFamily(t, SystemTypeNames.TASK_PREFIX)).Select(t => t.Id).ToArray();
+                    if (typeIds.Length == 0)
+                        throw new PilotToolException("В базе нет типов заданий (task_*)");
+                    var qb = _search.GetObjectQueryBuilder()
+                        .Must(ObjectFields.ObjectState.BeAnyOf(new[] { ObjectState.Alive }))
+                        .Must(ObjectFields.TypeId.BeAnyOf(typeIds))
+                        .MaxResults(raw);
+                    if (!string.IsNullOrWhiteSpace(query.Text))
+                        qb = qb.Must(ObjectFields.AllText.Be(query.Text));
+                    if (query.CreatedFrom != null || query.CreatedTo != null)
+                        qb = qb.Must(ObjectFields.CreatedDate.BeInRange(query.CreatedFrom != null ? Utc(query.CreatedFrom.Value) : new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                            query.CreatedTo != null ? Utc(query.CreatedTo.Value) : DateTime.UtcNow.AddDays(2)));
+                    return qb;
+                }).ConfigureAwait(false);
 
-            var ids = chosen.Result.Take(raw).ToArray();
-            var tasks = await LoadTasksAsync(ids).ConfigureAwait(false);
+                ISearchResult remote = null, local = null;
+                await ObservableWait.RunAsync<ISearchResult>(_ui, () => _search.Search2(builder), r =>
+                {
+                    if (r == null)
+                        return false;
+                    if (r.Kind == SearchResultKind.Remote)
+                    {
+                        remote = r;
+                        return true;
+                    }
+                    local = r;
+                    return false;
+                }, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                var chosen = remote ?? local;
+                if (chosen == null)
+                    throw new PilotToolException("Pilot не ответил на поиск заданий");
+                ids = chosen.Result.Take(raw).ToList();
+                total = chosen.Total;
+                if (chosen.Kind == SearchResultKind.Local)
+                    note = "Ответил только локальный кэш клиента: список может быть неполным";
+                if (ids.Count == 0)
+                    note = (note == null ? "" : note + ". ") + "Поиск заданий не нашёл ничего (служебные объекты поиск может не видеть: для заданий объекта используй attached)";
+            }
 
+            var loaded = await LoadManyAsync(ids.ToArray()).ConfigureAwait(false);
+            var lookups = await GetLookupsAsync().ConfigureAwait(false);
             return await OnUi(() =>
             {
-                Func<IPerson, bool> executor = null, initiator = null;
-                if (query.Executor != null)
-                    executor = PersonFilter(query.Executor);
-                if (query.Initiator != null)
-                    initiator = PersonFilter(query.Initiator);
-                State? state = null;
-                if (query.State != null)
+                Func<IPerson, bool> executor = query.Executor != null ? PersonFilter(query.Executor) : null;
+                Func<IPerson, bool> initiator = query.Initiator != null ? PersonFilter(query.Initiator) : null;
+                Guid? state = string.IsNullOrWhiteSpace(query.State) ? (Guid?)null : FindUserState(query.State);
+
+                bool Holds(IDataObject o, string attribute, Func<IPerson, bool> who)
                 {
-                    if (!Enum.TryParse(query.State.Trim(), true, out State parsed) || parsed == State.None)
-                        throw new PilotToolException("state: Assigned, InProgress, OnValidation, Completed или Revoked.");
-                    state = parsed;
+                    if (!o.Attributes.TryGetValue(attribute, out var value) || !(value is int[] positions))
+                        return false;
+                    return _repository.GetPeople().Any(p => who(p) && p.Positions.Any(x => positions.Contains(x.Position)));
                 }
 
-                var table = new PilotTable
-                {
-                    Columns = new[] { "id", "title", "state", "kind", "initiator", "executor", "created", "deadline", "completed", "attachments", "chatId", "tags" },
-                };
+                string Positions(IDataObject o, string attribute) =>
+                    o.Attributes.TryGetValue(attribute, out var value) && value is int[] positions ? string.Join(", ", positions.Select(PositionLabel)) : null;
+
+                var table = new PilotTable { Columns = new[] { "id", "type", "name", "state", "initiator", "executor", "created", "deadline", "attachments", "parent" } };
                 foreach (var id in ids)
                 {
-                    if (!tasks.TryGetValue(id, out var t) || t.DataState != DataState.Loaded)
+                    if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded || !IsOfFamily(o.Type, SystemTypeNames.TASK_PREFIX))
                         continue;
-                    if (executor != null && (t.Executor == null || !executor(t.Executor)))
+                    if (executor != null && !Holds(o, SystemTaskAttributes.EXECUTOR_POSITION, executor))
                         continue;
-                    if (initiator != null && (t.Initiator == null || !initiator(t.Initiator)))
+                    if (initiator != null && !Holds(o, SystemTaskAttributes.INITIATOR_POSITION, initiator))
                         continue;
-                    if (state != null && t.State != state.Value)
+                    o.Attributes.TryGetValue(SystemTaskAttributes.STATE, out var stateValue);
+                    if (state != null && !(stateValue is Guid sid && sid == state.Value))
                         continue;
-                    if (query.DeadlineFrom != null && t.DeadlineDate < query.DeadlineFrom.Value)
+                    DateTime? deadline = o.Attributes.TryGetValue(SystemTaskAttributes.DEADLINE_DATE, out var d) && d is DateTime dt && dt.Year < 9000 ? dt.ToLocalTime() : (DateTime?)null;
+                    if (query.DeadlineFrom != null && (deadline == null || deadline < query.DeadlineFrom.Value))
                         continue;
-                    if (query.DeadlineTo != null && t.DeadlineDate >= query.DeadlineTo.Value)
+                    if (query.DeadlineTo != null && (deadline == null || deadline >= query.DeadlineTo.Value))
                         continue;
-                    if (query.Attached != null && !t.InitiatorAttachments.Contains(query.Attached.Value) && !t.ExecutorAttachments.Contains(query.Attached.Value))
-                        continue;
+                    var stateText = stateValue is Guid g ? (lookups.States.TryGetValue(g, out var title) ? title : g == SystemStates.TASK_NONE_STATE_ID ? "не назначено" : g == SystemStates.TASK_REVOKED_STATE_ID ? "отозвано" : g.ToString().Substring(0, 8)) : null;
                     table.Rows.Add(new object[]
                     {
-                        t.Id.ToString(), t.DisplayTitle ?? t.Title, t.State.ToString(), t.Kind.ToString(), t.Initiator?.DisplayName, t.Executor?.DisplayName,
-                        t.Created.ToString("s"), t.DeadlineDate == default(DateTime) ? null : t.DeadlineDate.ToString("s"),
-                        t.DateOfCompletion?.ToString("s"), (long)(t.InitiatorAttachments.Count + t.ExecutorAttachments.Count),
-                        t.ChatId == Guid.Empty ? null : t.ChatId.ToString(), t.Tags == null || t.Tags.Count == 0 ? null : string.Join(", ", t.Tags),
+                        o.Id.ToString(), o.Type.Name, o.DisplayName, stateText, Positions(o, SystemTaskAttributes.INITIATOR_POSITION), Positions(o, SystemTaskAttributes.EXECUTOR_POSITION),
+                        o.Created.ToLocalTime().ToString("s"), deadline?.ToString("s"), (long)o.Relations.Count(r => r.Type == ObjectRelationType.TaskAttachments), o.ParentId == Guid.Empty ? null : o.ParentId.ToString(),
                     });
                     if (table.Rows.Count >= query.Max)
                         break;
                 }
-                table.Total = filtered ? table.Rows.Count : chosen.Total;
-                if (chosen.Kind == SearchResultKind.Local)
-                    table.Note = "Ответил только локальный кэш клиента: список может быть неполным";
-                else if (filtered && ids.Length >= raw)
-                    table.Note = "Фильтры применены к первым " + raw + " заданиям, найденным сервером: сузь условия (слова, даты создания)";
+                table.Total = executor != null || initiator != null || state != null || query.DeadlineFrom != null || query.DeadlineTo != null ? table.Rows.Count : total;
+                table.Note = note;
                 return table;
             }).ConfigureAwait(false);
         }
@@ -619,136 +685,187 @@ namespace PilotIntelligentChat.Plugin.Pilot
             }
         }
 
-        private static TaskKind ParseTaskKind(string text)
+        private sealed class TaskItem
         {
-            if (string.IsNullOrWhiteSpace(text))
-                return TaskKind.Task;
-            if (!Enum.TryParse(text.Trim(), true, out TaskKind kind))
-                throw new PilotToolException("kind: Task, Agreement или Acquaintance.");
-            return kind;
-        }
-
-        private void RequireTasks()
-        {
-            if (_extra.Tasks == null)
-                throw new PilotToolException("Создание заданий недоступно в этом клиенте (нет ITaskModifier)");
+            public Guid Id = Guid.NewGuid();
+            public int Executor;
+            public string Label;
         }
 
         private sealed class TaskPlan
         {
-            public string Title;
-            public string Description;
-            public int[] Executors;
-            public DateTime Deadline;
+            public string TypeName;
+            public int Initiator;
+            public DateTime? Deadline;
             public Guid[] Attachments;
-            public TaskKind Kind;
-            public int[] Auditors;
-            public string[] Tags;
+            public List<KeyValuePair<IAttribute, object>> Attributes;
+            public readonly List<TaskItem> Items = new List<TaskItem>();
         }
 
         public async Task<WritePlan> PlanCreateTasksAsync(NewTaskRequest request, CancellationToken cancellation)
         {
-            RequireTasks();
+            RequireModifier();
             var attachments = request.Attachments ?? new Guid[0];
-            var loaded = await LoadManyAsync(attachments).ConfigureAwait(false);
+            var loaded = await RequireLoadedAsync(attachments, "Вложения").ConfigureAwait(false);
             return await OnUi(() =>
             {
-                var executors = request.Executors.Select(ResolvePositionId).Distinct().ToArray();
-                var missing = attachments.Where(a => !loaded.TryGetValue(a, out var o) || o.State != DataState.Loaded).ToList();
-                if (missing.Count > 0)
-                    throw new PilotToolException("Вложения не найдены или недоступны: " + string.Join(", ", missing.Take(5)));
-                var deadline = request.Deadline ?? DateTime.Today.AddDays(7);
-                if (deadline.TimeOfDay == TimeSpan.Zero)
-                    deadline = deadline.Date.AddHours(23).AddMinutes(59);
+                var type = PickType(request.Type, SystemTypeNames.TASK_PREFIX, "заданий");
                 var plan = new TaskPlan
                 {
-                    Title = request.Title.Trim(),
-                    Description = request.Description ?? "",
-                    Executors = executors,
-                    Deadline = deadline,
+                    TypeName = type.Name,
+                    Initiator = string.IsNullOrWhiteSpace(request.Initiator) ? MainPosition(_repository.GetCurrentPerson()) : ResolvePositionId(request.Initiator),
                     Attachments = attachments,
-                    Kind = ParseTaskKind(request.Kind),
-                    Auditors = (request.Auditors ?? new string[0]).Select(ResolvePositionId).Distinct().ToArray(),
-                    Tags = request.Tags ?? new string[0],
+                    Attributes = ParseTypeAttributes(type, request.Attributes, true),
                 };
+                if (request.Deadline != null)
+                {
+                    var deadline = request.Deadline.Value;
+                    if (deadline.TimeOfDay == TimeSpan.Zero)
+                        deadline = deadline.Date.AddHours(23).AddMinutes(59).AddSeconds(59);
+                    plan.Deadline = Utc(deadline);
+                }
+                foreach (var position in request.Executors.Select(ResolvePositionId).Distinct())
+                    plan.Items.Add(new TaskItem { Executor = position, Label = type.Title + " → " + PositionLabel(position) });
+
                 var lines = new List<string>
                 {
-                    "Задание «" + Short(plan.Title, 60) + "» (" + plan.Kind + "), по одному каждому: " + string.Join(", ", executors.Select(PositionLabel)),
-                    "Срок: " + plan.Deadline.ToString("g", CultureInfo.GetCultureInfo("ru-RU")) + (request.Deadline == null ? " (не задан: неделя от сегодня)" : ""),
+                    "Задание «" + type.Title + "» (" + type.Name + "), по одному каждому: " + string.Join(", ", plan.Items.Select(i => PositionLabel(i.Executor))),
+                    "Инициатор: " + PositionLabel(plan.Initiator),
+                    "Срок: " + (plan.Deadline == null ? "не задан" : plan.Deadline.Value.ToLocalTime().ToString("g", CultureInfo.GetCultureInfo("ru-RU"))),
                 };
+                if (plan.Attributes.Count > 0)
+                    lines.Add(AttributeLines(plan.Attributes));
                 if (attachments.Length > 0)
                     lines.Add("Вложения: " + string.Join("; ", attachments.Take(4).Select(a => Quote(Short(loaded[a].DisplayName, 30)))) + (attachments.Length > 4 ? " и ещё " + (attachments.Length - 4) : ""));
-                if (plan.Auditors.Length > 0)
-                    lines.Add("Контролируют: " + string.Join(", ", plan.Auditors.Select(PositionLabel)));
-                return new WritePlan { Title = "Создать задание: " + executors.Length, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = "Создать задание: " + plan.Items.Count, Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
         private async Task<WriteOutcome> ApplyCreateTasksAsync(TaskPlan plan)
         {
             var timer = Stopwatch.StartNew();
-            var created = await OnUi(() =>
+            var results = new Dictionary<Guid, ChunkResult>();
+            var stopped = false;
+            foreach (var chunk in Chunks(plan.Items, WriteChunk))
             {
-                var builders = _extra.Tasks.NewTask(plan.Title, plan.Description, plan.Executors, plan.Deadline, plan.Attachments).ToList();
-                foreach (var b in builders)
+                if (stopped)
                 {
-                    if (plan.Kind != TaskKind.Task)
-                        b.SetKind(plan.Kind);
-                    if (plan.Auditors.Length > 0)
-                        b.SetAuditors(plan.Auditors);
-                    if (plan.Tags.Length > 0)
-                        b.SetTags(plan.Tags);
+                    foreach (var item in chunk)
+                        results[item.Id] = new ChunkResult { Result = "skipped", Message = "не выполнено: остановлено после отклонения сервером" };
+                    continue;
                 }
-                _extra.Tasks.Apply();
-                return builders.Select(b => new KeyValuePair<Guid, string>(b.TaskObject.Id, plan.Title + " → " + (b.TaskObject.Executor?.DisplayName ?? "исполнитель"))).ToList();
-            }).ConfigureAwait(false);
-            return await SettleTasksAsync(created, timer).ConfigureAwait(false);
+                await OnUi(() =>
+                {
+                    var type = FindType(plan.TypeName);
+                    Modify(m =>
+                    {
+                        foreach (var item in chunk)
+                        {
+                            var builder = m.CreateById(item.Id, Guid.Empty, type);
+                            SetTaskStart(builder, plan.Initiator);
+                            builder.SetAttribute(SystemTaskAttributes.EXECUTOR_POSITION, new[] { item.Executor });
+                            if (plan.Deadline != null)
+                                builder.SetAttribute(SystemTaskAttributes.DEADLINE_DATE, plan.Deadline.Value);
+                            foreach (var pair in plan.Attributes)
+                                SetValue(builder, pair.Key.Name, pair.Value);
+                        }
+                    });
+                    return 0;
+                }).ConfigureAwait(false);
+
+                var settled = await WaitSettledAsync(chunk.Select(i => i.Id).ToArray(), o => true).ConfigureAwait(false);
+                if (plan.Attachments.Length > 0)
+                {
+                    var created = chunk.Where(i => settled.TryGetValue(i.Id, out var r) && r.Result == "ok").Select(i => i.Id).ToArray();
+                    await AttachAsync(created, plan.Attachments, settled).ConfigureAwait(false);
+                }
+                foreach (var pair in settled)
+                    results[pair.Key] = pair.Value;
+                stopped = settled.Values.Any(r => r.Result == "rejected");
+            }
+            return BulkOutcome(ReportItems(plan.Items, i => i.Id, i => i.Label), results, timer);
         }
 
-        private async Task<WriteOutcome> SettleTasksAsync(List<KeyValuePair<Guid, string>> created, Stopwatch timer)
+        /// <summary>Вложения задания или процесса: связь TaskAttachments с обеих сторон (как делает клиент), ждём ответа сервера; сбой помечает результат задания.</summary>
+        private async Task AttachAsync(Guid[] owners, Guid[] attachments, Dictionary<Guid, ChunkResult> results)
         {
-            var results = new Dictionary<Guid, ChunkResult>();
-            var pending = new HashSet<Guid>(created.Select(c => c.Key));
-            var timeout = TimeSpan.FromSeconds(30 + created.Count);
-            await ObservableWait.RunAsync<ITaskObject>(_ui, () => _repository.SubscribeTasks(created.Select(c => c.Key).ToArray()), t =>
+            if (owners.Length == 0)
+                return;
+            try
             {
-                if (t == null || !pending.Contains(t.Id) || t.DataState != DataState.Loaded || t.SynchronizationState == SynchronizationState.AwaitingForSynchronization)
-                    return false;
-                results[t.Id] = t.SynchronizationState == SynchronizationState.SynchronizationAborted
-                    ? new ChunkResult { Result = "rejected", Message = "сервер отклонил задание (в клиенте нажми «Удалить изменения»)" }
-                    : new ChunkResult { Result = "ok" };
-                pending.Remove(t.Id);
-                return pending.Count == 0;
-            }, timeout).ConfigureAwait(false);
-            foreach (var id in pending)
-                results[id] = new ChunkResult { Result = "unconfirmed", Message = "сервер не подтвердил за " + (int)timeout.TotalSeconds + " с; задание в очереди отправки клиента" };
-            return BulkOutcome(ReportItems(created, c => c.Key, c => c.Value), results, timer);
+                await OnUi(() =>
+                {
+                    Modify(m =>
+                    {
+                        foreach (var owner in owners)
+                            foreach (var attachment in attachments)
+                            {
+                                var id = Guid.NewGuid();
+                                m.CreateLink(
+                                    new Relation { Id = id, TargetId = owner, Type = ObjectRelationType.TaskAttachments, Name = "" },
+                                    new Relation { Id = id, TargetId = attachment, Type = ObjectRelationType.TaskAttachments, Name = "" });
+                            }
+                    });
+                    return 0;
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                foreach (var owner in owners)
+                    results[owner] = new ChunkResult { Result = "rejected", Message = "создано, но вложения не привязаны: " + ex.Message };
+                return;
+            }
+            var settled = await WaitSettledAsync(owners, o => attachments.All(a => o.Relations.Any(r => r.TargetId == a && r.Type == ObjectRelationType.TaskAttachments))).ConfigureAwait(false);
+            foreach (var pair in settled.Where(p => p.Value.Result != "ok"))
+                results[pair.Key] = new ChunkResult { Result = pair.Value.Result, Message = "создано, но вложения не привязаны" + (pair.Value.Message == null ? "" : ": " + pair.Value.Message) };
+        }
+
+        private sealed class StagePlan
+        {
+            public Guid Id = Guid.NewGuid();
+            public List<TaskItem> Tasks = new List<TaskItem>();
+            public List<KeyValuePair<IAttribute, object>> Attributes;
         }
 
         private sealed class WorkflowPlan
         {
-            public string Title;
-            public string Description;
+            public Guid Id = Guid.NewGuid();
+            public string TypeName, StageTypeName, TaskTypeName;
+            public int Initiator;
             public Guid[] Attachments;
-            public List<KeyValuePair<TaskKind, int[]>> Stages = new List<KeyValuePair<TaskKind, int[]>>();
+            public List<KeyValuePair<IAttribute, object>> Attributes;
+            public readonly List<StagePlan> Stages = new List<StagePlan>();
         }
 
         public async Task<WritePlan> PlanCreateWorkflowAsync(NewWorkflowRequest request, CancellationToken cancellation)
         {
-            RequireTasks();
+            RequireModifier();
             var attachments = request.Attachments ?? new Guid[0];
-            var loaded = await LoadManyAsync(attachments).ConfigureAwait(false);
+            var loaded = await RequireLoadedAsync(attachments, "Вложения").ConfigureAwait(false);
             return await OnUi(() =>
             {
-                var missing = attachments.Where(a => !loaded.TryGetValue(a, out var o) || o.State != DataState.Loaded).ToList();
-                if (missing.Count > 0)
-                    throw new PilotToolException("Вложения не найдены или недоступны: " + string.Join(", ", missing.Take(5)));
-                var plan = new WorkflowPlan { Title = request.Title.Trim(), Description = request.Description ?? "", Attachments = attachments };
+                var type = PickType(request.Type, SystemTypeNames.WORKFLOW_PREFIX, "процессов");
+                var stageType = PickType(request.StageType, SystemTypeNames.STAGE_PREFIX, "стадий");
+                var taskType = PickType(request.TaskType, SystemTypeNames.TASK_PREFIX, "заданий");
+                var plan = new WorkflowPlan
+                {
+                    TypeName = type.Name, StageTypeName = stageType.Name, TaskTypeName = taskType.Name,
+                    Initiator = string.IsNullOrWhiteSpace(request.Initiator) ? MainPosition(_repository.GetCurrentPerson()) : ResolvePositionId(request.Initiator),
+                    Attachments = attachments,
+                    Attributes = ParseTypeAttributes(type, request.Attributes, true),
+                };
                 foreach (var stage in request.Stages)
-                    plan.Stages.Add(new KeyValuePair<TaskKind, int[]>(ParseTaskKind(stage.Kind), stage.Executors.Select(ResolvePositionId).Distinct().ToArray()));
-                var lines = new List<string> { "Процесс «" + Short(plan.Title, 60) + "», стадий: " + plan.Stages.Count };
+                {
+                    var item = new StagePlan { Attributes = ParseTypeAttributes(taskType, stage.Attributes, true) };
+                    foreach (var position in stage.Executors.Select(ResolvePositionId).Distinct())
+                        item.Tasks.Add(new TaskItem { Executor = position, Label = "стадия " + (plan.Stages.Count + 1) + " → " + PositionLabel(position) });
+                    plan.Stages.Add(item);
+                }
+                var lines = new List<string> { "Процесс «" + type.Title + "» (" + type.Name + "), стадий: " + plan.Stages.Count + ", заданий: " + plan.Stages.Sum(s => s.Tasks.Count), "Инициатор: " + PositionLabel(plan.Initiator) };
+                if (plan.Attributes.Count > 0)
+                    lines.Add(AttributeLines(plan.Attributes));
                 for (var i = 0; i < plan.Stages.Count && i < 6; i++)
-                    lines.Add((i + 1) + ". " + plan.Stages[i].Key + ": " + string.Join(", ", plan.Stages[i].Value.Select(PositionLabel)));
+                    lines.Add((i + 1) + ". " + string.Join(", ", plan.Stages[i].Tasks.Select(t => PositionLabel(t.Executor))));
                 if (attachments.Length > 0)
                     lines.Add("Вложения: " + string.Join("; ", attachments.Take(4).Select(a => Quote(Short(loaded[a].DisplayName, 30)))));
                 return new WritePlan { Title = "Создать процесс", Lines = lines.ToArray(), State = plan };
@@ -758,30 +875,44 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private async Task<WriteOutcome> ApplyCreateWorkflowAsync(WorkflowPlan plan)
         {
             var timer = Stopwatch.StartNew();
-            var created = await OnUi(() =>
+            await OnUi(() =>
             {
-                var tasks = _extra.Tasks;
-                var workflow = tasks.NewWorkflow().SetTitle(plan.Title).SetDescription(plan.Description);
-                if (plan.Attachments.Length > 0)
-                    workflow.SetInitiatorAttachments(plan.Attachments);
-                var ids = new List<KeyValuePair<Guid, string>>();
-                for (var i = 0; i < plan.Stages.Count; i++)
+                var type = FindType(plan.TypeName);
+                var stageType = FindType(plan.StageTypeName);
+                var taskType = FindType(plan.TaskTypeName);
+                Modify(m =>
                 {
-                    var stage = tasks.NewStage(workflow.WorkflowObject).SetStageOrder(i + 1);
-                    foreach (var position in plan.Stages[i].Value)
+                    var workflow = m.CreateById(plan.Id, Guid.Empty, type);
+                    SetTaskStart(workflow, plan.Initiator);
+                    foreach (var pair in plan.Attributes)
+                        SetValue(workflow, pair.Key.Name, pair.Value);
+                    var order = 0;
+                    foreach (var stage in plan.Stages)
                     {
-                        var task = plan.Stages[i].Key == TaskKind.Agreement
-                            ? tasks.NewAgreementTask(workflow.WorkflowObject, stage.StageObject, position)
-                            : tasks.NewTask(workflow.WorkflowObject, stage.StageObject, position);
-                        if (plan.Stages[i].Key == TaskKind.Acquaintance)
-                            task.SetKind(TaskKind.Acquaintance);
-                        ids.Add(new KeyValuePair<Guid, string>(task.TaskObject.Id, plan.Title + ", стадия " + (i + 1) + " → " + PositionLabel(position)));
+                        var builder = m.CreateById(stage.Id, plan.Id, stageType);
+                        builder.SetAttribute(SystemTaskAttributes.STAGE_ORDER, ++order);
+                        builder.SetAttribute(SystemTaskAttributes.STATE, SystemStates.TASK_NONE_STATE_ID);
+                        builder.SetAttribute(SystemTaskAttributes.AUTO_COMPLETE_PARENT, 1);
+                        foreach (var task in stage.Tasks)
+                        {
+                            var tb = m.CreateById(task.Id, stage.Id, taskType);
+                            SetTaskStart(tb, plan.Initiator);
+                            tb.SetAttribute(SystemTaskAttributes.EXECUTOR_POSITION, new[] { task.Executor });
+                            tb.SetAttribute(SystemTaskAttributes.AUTO_COMPLETE_PARENT, 1);
+                            foreach (var pair in stage.Attributes)
+                                SetValue(tb, pair.Key.Name, pair.Value);
+                        }
                     }
-                }
-                tasks.Apply();
-                return ids;
+                });
+                return 0;
             }).ConfigureAwait(false);
-            return await SettleTasksAsync(created, timer).ConfigureAwait(false);
+
+            var items = new List<KeyValuePair<Guid, string>> { new KeyValuePair<Guid, string>(plan.Id, "процесс") };
+            items.AddRange(plan.Stages.SelectMany(s => s.Tasks).Select(t => new KeyValuePair<Guid, string>(t.Id, t.Label)));
+            var settled = await WaitSettledAsync(items.Select(i => i.Key).ToArray(), o => true, TimeSpan.FromSeconds(30 + items.Count)).ConfigureAwait(false);
+            if (plan.Attachments.Length > 0 && settled.TryGetValue(plan.Id, out var root) && root.Result == "ok")
+                await AttachAsync(new[] { plan.Id }, plan.Attachments, settled).ConfigureAwait(false);
+            return BulkOutcome(ReportItems(items, i => i.Key, i => i.Value), settled, timer);
         }
 
         // ---- чаты ----
@@ -870,6 +1001,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     }
                     var last = info.LastMessage;
                     var objects = (info.Relations ?? new List<IChatRelation>()).Where(r => !r.IsDeleted).Select(r => r.ObjectId.ToString()).Take(3).ToList();
+                    // Чат объекта живёт под id самого объекта: клиент не всегда перечисляет эту связь.
+                    if (objects.Count == 0 && chat.Type == ChatKind.ObjectRelated)
+                        objects.Add(chat.Id.ToString());
                     table.Rows.Add(new object[]
                     {
                         chat.Id.ToString(), name, ChatKindName(chat.Type), list == null ? null : MembersText(list, me),
@@ -914,6 +1048,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
             RequireChats();
             if (query.Members)
             {
+                var existing = await UiCallAsync(() => _extra.Messages.LoadChatAsync(query.ChatId.Value), "чат").ConfigureAwait(false);
+                if (existing == null || existing.Id == Guid.Empty)
+                    throw new PilotToolException("Чат " + query.ChatId + " не найден или нет доступа. Список: chat_list.");
                 var members = await LoadMembersAsync(new[] { query.ChatId.Value }).ConfigureAwait(false);
                 return await OnUi(() =>
                 {
@@ -989,6 +1126,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public int[] Members = new int[0];
             public Guid[] Objects = new Guid[0];
             public string Text;
+
+            /// <summary>Ответ на сообщение: если клиент не принимает ответ, отправляется FallbackText с цитатой.</summary>
+            public Guid? ReplyTo;
+            public string FallbackText;
+
+            /// <summary>Правка своего сообщения: новый текст в Text.</summary>
+            public Guid? Edit;
         }
 
         public async Task<WritePlan> PlanChatSendAsync(ChatSendRequest request, CancellationToken cancellation)
@@ -1006,14 +1150,29 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     throw new PilotToolException("Чат " + request.ChatId + " не найден или нет доступа. Список: chat_list.");
                 plan.ChatId = chat.Id;
                 lines.Add("Чат «" + Short(chat.Name, 50) + "» (" + ChatKindName(chat.Type) + ")");
-                if (request.ReplyTo != null)
+                if (request.ReplyTo != null || request.Edit != null)
                 {
-                    var recent = await UiCallAsync(() => _extra.Messages.LoadMessagesAsync(chat.Id, Epoch, DateTime.UtcNow.AddDays(1), MessagesPerChatInSearch), "сообщения чата").ConfigureAwait(false);
-                    var quoted = recent.FirstOrDefault(m => m.Id == request.ReplyTo.Value);
-                    if (quoted == null)
-                        throw new PilotToolException("Сообщение для цитаты не найдено среди последних " + MessagesPerChatInSearch + " сообщений чата.");
-                    var author = await OnUi(() => PersonLabel(quoted.CreatorId)).ConfigureAwait(false);
-                    plan.Text = "> " + author + ": " + Short(MessageText(quoted).Replace("\r", " ").Replace("\n", " "), 200) + "\n" + request.Text;
+                    var wanted = (request.ReplyTo ?? request.Edit).Value;
+                    var recent = await UiCallAsync(() => _extra.Messages.LoadMessagesAsync(chat.Id, Epoch, DateTime.UtcNow.AddDays(1), MaxChatMessages), "сообщения чата").ConfigureAwait(false);
+                    var target = recent.FirstOrDefault(m => m.Id == wanted);
+                    if (target == null)
+                        throw new PilotToolException("Сообщение не найдено среди последних " + MaxChatMessages + " сообщений чата.");
+                    var author = await OnUi(() => PersonLabel(target.CreatorId)).ConfigureAwait(false);
+                    var targetText = Short(MessageText(target).Replace("\r", " ").Replace("\n", " "), 200);
+                    if (request.Edit != null)
+                    {
+                        var me = await OnUi(() => _repository.GetCurrentPerson().Id).ConfigureAwait(false);
+                        if (target.CreatorId != me || !IsTextual(target))
+                            throw new PilotToolException("Править можно только своё текстовое сообщение; это сообщение написал " + author + ".");
+                        plan.Edit = wanted;
+                        lines.Add("Заменить текст сообщения «" + Short(targetText, 80) + "»");
+                    }
+                    else
+                    {
+                        plan.ReplyTo = wanted;
+                        plan.FallbackText = "> " + author + ": " + targetText + "\n" + request.Text;
+                        lines.Add("Ответ на сообщение " + author + ": «" + Short(targetText, 80) + "»");
+                    }
                 }
             }
             else
@@ -1089,15 +1248,37 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     await UiCallAsync(() => _extra.Messages.SendMessageAsync(builder.CreateMessage(MessageType.ChatRelation, plan.ChatId).AddChatRelation(ChatRelationType.Relation, objectId).Message), "привязка объекта").ConfigureAwait(false);
                 }
             }
-            if (!string.IsNullOrWhiteSpace(plan.Text))
+            var note = "";
+            if (plan.Edit != null)
+            {
+                await UiCallAsync(() => _extra.Messages.SendMessageAsync(new RelatedChatMessage(builder.CreateMessage(MessageType.TextMessage, plan.ChatId).AddText(plan.Text).Message, MessageType.EditTextMessage, plan.Edit.Value)), "правка сообщения").ConfigureAwait(false);
+                note = "Текст сообщения заменён";
+            }
+            else if (plan.ReplyTo != null)
+            {
+                try
+                {
+                    await UiCallAsync(() => _extra.Messages.SendMessageAsync(new RelatedChatMessage(builder.CreateMessage(MessageType.TextMessage, plan.ChatId).AddText(plan.Text).Message, MessageType.MessageAnswer, plan.ReplyTo.Value)), "ответ").ConfigureAwait(false);
+                    note = "Ответ отправлен";
+                }
+                catch (Exception ex) when (!(ex is PilotToolException))
+                {
+                    _log?.Invoke("chat-reply-fallback", new { error = ex.GetType().Name });
+                    await UiCallAsync(() => _extra.Messages.SendMessageAsync(builder.CreateMessage(MessageType.TextMessage, plan.ChatId).AddText(plan.FallbackText).Message), "сообщение").ConfigureAwait(false);
+                    note = "Клиент не принял ответ-ветку, отправлено обычное сообщение с цитатой";
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(plan.Text))
+            {
                 await UiCallAsync(() => _extra.Messages.SendMessageAsync(builder.CreateMessage(MessageType.TextMessage, plan.ChatId).AddText(plan.Text).Message), "сообщение").ConfigureAwait(false);
+            }
 
             return new WriteOutcome
             {
                 Status = WriteStatus.Synchronized,
                 ObjectId = plan.ChatId,
                 SettleMs = timer.ElapsedMilliseconds,
-                Message = plan.IsNew ? "Чат создан, id " + plan.ChatId : "Сообщение отправлено в чат " + plan.ChatId,
+                Message = plan.IsNew ? "Чат создан, id " + plan.ChatId : (note.Length > 0 ? note + ": чат " : "Сообщение отправлено в чат ") + plan.ChatId,
             };
         }
 

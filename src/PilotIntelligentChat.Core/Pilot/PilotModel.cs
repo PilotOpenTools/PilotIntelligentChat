@@ -602,54 +602,60 @@ namespace PilotIntelligentChat.Core.Pilot
     {
         public string Text { get; set; }
 
-        /// <summary>Логин, имя или id исполнителя; «me» — текущий пользователь.</summary>
+        /// <summary>Логин, имя или id исполнителя; «me» — текущий пользователь; можно название должности.</summary>
         public string Executor { get; set; }
 
         public string Initiator { get; set; }
 
-        /// <summary>Assigned, InProgress, Revoked, OnValidation, Completed.</summary>
+        /// <summary>Название пользовательского состояния задания (из get_workflow_states).</summary>
         public string State { get; set; }
 
-        public string Tag { get; set; }
         public DateTime? DeadlineFrom { get; set; }
         public DateTime? DeadlineTo { get; set; }
         public DateTime? CreatedFrom { get; set; }
         public DateTime? CreatedTo { get; set; }
 
-        /// <summary>Только задания с этим вложением.</summary>
+        /// <summary>Только задания с этим вложением (находятся по связям объекта).</summary>
         public Guid? Attached { get; set; }
 
         public int Max { get; set; } = 50;
     }
 
+    /// <summary>Задание: объект типа task_* с исполнителем, инициатором, сроком и вложениями.</summary>
     public sealed class NewTaskRequest
     {
-        public string Title { get; set; }
-        public string Description { get; set; }
+        /// <summary>Имя типа task_*; пусто: единственный тип заданий в базе.</summary>
+        public string Type { get; set; }
+
+        /// <summary>Атрибуты типа (название, описание и т. п.): имя и значение.</summary>
+        public IDictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>();
 
         /// <summary>Должности или пользователи исполнителей: по заданию каждому.</summary>
         public string[] Executors { get; set; } = new string[0];
 
+        /// <summary>Инициатор: должность или пользователь; пусто: основная должность текущего пользователя.</summary>
+        public string Initiator { get; set; }
+
         public DateTime? Deadline { get; set; }
         public Guid[] Attachments { get; set; } = new Guid[0];
-
-        /// <summary>Task, Agreement или Acquaintance.</summary>
-        public string Kind { get; set; }
-
-        public string[] Auditors { get; set; } = new string[0];
-        public string[] Tags { get; set; } = new string[0];
     }
 
     public sealed class StageRequest
     {
         public string[] Executors { get; set; } = new string[0];
-        public string Kind { get; set; }
+
+        /// <summary>Атрибуты, одинаковые для всех заданий стадии.</summary>
+        public IDictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>();
     }
 
+    /// <summary>Процесс: объект workflow_* со стадиями stage_*, в каждой по заданию task_* на исполнителя.</summary>
     public sealed class NewWorkflowRequest
     {
-        public string Title { get; set; }
-        public string Description { get; set; }
+        public string Type { get; set; }
+        public string StageType { get; set; }
+        public string TaskType { get; set; }
+        public IDictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>();
+        public string Initiator { get; set; }
         public Guid[] Attachments { get; set; } = new Guid[0];
         public List<StageRequest> Stages { get; set; } = new List<StageRequest>();
     }
@@ -690,8 +696,11 @@ namespace PilotIntelligentChat.Core.Pilot
         public Guid? ChatId { get; set; }
         public string Text { get; set; }
 
-        /// <summary>Id сообщения, на которое отвечаем: цитата в тексте (ответ-ветка недоступна в SDK).</summary>
+        /// <summary>Id сообщения, на которое отвечаем (ответ клиента; если клиент не принял, в текст вставляется цитата).</summary>
         public Guid? ReplyTo { get; set; }
+
+        /// <summary>Id своего сообщения, текст которого заменяем на Text (правка).</summary>
+        public Guid? Edit { get; set; }
 
         public string NewName { get; set; }
         public string NewDescription { get; set; }

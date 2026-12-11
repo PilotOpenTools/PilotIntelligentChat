@@ -86,7 +86,7 @@ namespace PilotIntelligentChat.Core.Tests
             using (DataSetScope.Enter(new DataSetStore()))
                 await Ok(tools, "find_tasks", new JObject
                 {
-                    ["query"] = "акт", ["executor"] = "me", ["initiator"] = "ivanov", ["state"] = "InProgress", ["tag"] = "срочно",
+                    ["query"] = "акт", ["executor"] = "me", ["initiator"] = "ivanov", ["state"] = "В работе",
                     ["deadlineFrom"] = "2026-12-01", ["deadlineTo"] = "2026-12-31", ["attached"] = attached.ToString(), ["max"] = 99999,
                 });
 
@@ -94,8 +94,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal("акт", q.Text);
             Assert.Equal("me", q.Executor);
             Assert.Equal("ivanov", q.Initiator);
-            Assert.Equal("InProgress", q.State);
-            Assert.Equal("срочно", q.Tag);
+            Assert.Equal("В работе", q.State);
             Assert.Equal(attached, q.Attached);
             Assert.Equal(new DateTime(2026, 12, 1), q.DeadlineFrom.Value.Date);
             Assert.True(q.DeadlineTo.Value > new DateTime(2026, 12, 31));
@@ -119,31 +118,30 @@ namespace PilotIntelligentChat.Core.Tests
 
             var body = await Ok(tools, "create_task", new JObject
             {
-                ["title"] = "Проверить раздел АР",
-                ["description"] = "До пятницы",
+                ["type"] = "task_simple",
+                ["attributes"] = new JObject { ["Name"] = "Проверить раздел АР", ["Description"] = "До пятницы" },
                 ["executors"] = new JArray("Главный инженер", "petrov"),
+                ["initiator"] = "ГИП",
                 ["deadline"] = "2026-12-25",
                 ["attachments"] = new JArray(doc.ToString(), doc.ToString()),
-                ["kind"] = "agreement",
-                ["tags"] = new JArray("срочно"),
             });
 
             Assert.Single(confirm.Requests);
             Assert.True((bool)body["applied"]);
             var r = gateway.LastNewTask;
-            Assert.Equal("Проверить раздел АР", r.Title);
+            Assert.Equal("task_simple", r.Type);
+            Assert.Equal("Проверить раздел АР", r.Attributes["Name"]);
             Assert.Equal(new[] { "Главный инженер", "petrov" }, r.Executors);
+            Assert.Equal("ГИП", r.Initiator);
             Assert.Equal(new[] { doc }, r.Attachments);
-            Assert.Equal("agreement", r.Kind);
-            Assert.Equal(new[] { "срочно" }, r.Tags);
+            Assert.Equal(new DateTime(2026, 12, 25), r.Deadline.Value.Date);
             Assert.Contains("apply:NewTaskRequest", gateway.Calls);
         }
 
         [Theory]
-        [InlineData("{\"title\":\"x\"}", "исполнител")]
-        [InlineData("{\"title\":\"x\",\"executors\":[\"a\"],\"kind\":\"что-то\"}", "kind")]
-        [InlineData("{\"executors\":[\"a\"]}", "title")]
-        [InlineData("{\"title\":\"x\",\"executors\":[\"a\"],\"attachments\":[\"нет\"]}", "не GUID")]
+        [InlineData("{\"attributes\":{\"Name\":\"x\"}}", "исполнител")]
+        [InlineData("{\"executors\":[\"a\"],\"deadline\":\"вчера\"}", "дата")]
+        [InlineData("{\"executors\":[\"a\"],\"attachments\":[\"нет\"]}", "не GUID")]
         public async Task Create_task_rejects_unclear_requests_before_asking(string json, string expected)
         {
             var (tools, gateway, confirm) = Create();
@@ -158,7 +156,7 @@ namespace PilotIntelligentChat.Core.Tests
         {
             var (tools, gateway, confirm) = Create();
 
-            var body = await Ok(tools, "create_task", new JObject { ["title"] = "T", ["executors"] = new JArray("a"), ["dryRun"] = true });
+            var body = await Ok(tools, "create_task", new JObject { ["executors"] = new JArray("a"), ["dryRun"] = true });
 
             Assert.True((bool)body["dryRun"]);
             Assert.Empty(confirm.Requests);
@@ -166,32 +164,37 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public async Task Create_workflow_collects_stages_with_executors_and_kinds()
+        public async Task Create_workflow_collects_types_stages_and_task_attributes()
         {
             var (tools, gateway, confirm) = Create();
 
             await Ok(tools, "create_workflow", new JObject
             {
-                ["title"] = "Согласование проекта",
+                ["type"] = "workflow_simple",
+                ["stageType"] = "stage_simple",
+                ["taskType"] = "task_simple",
+                ["attributes"] = new JObject { ["Name"] = "Согласование проекта" },
                 ["stages"] = new JArray(
-                    new JObject { ["executors"] = new JArray("ГИП"), ["kind"] = "Agreement" },
+                    new JObject { ["executors"] = new JArray("ГИП"), ["attributes"] = new JObject { ["Name"] = "Проверить" } },
                     new JObject { ["executors"] = new JArray("Начальник отдела", "Юрист") }),
             });
 
             Assert.Single(confirm.Requests);
             var r = gateway.LastNewWorkflow;
-            Assert.Equal("Согласование проекта", r.Title);
+            Assert.Equal("workflow_simple", r.Type);
+            Assert.Equal("stage_simple", r.StageType);
+            Assert.Equal("task_simple", r.TaskType);
+            Assert.Equal("Согласование проекта", r.Attributes["Name"]);
             Assert.Equal(2, r.Stages.Count);
-            Assert.Equal("Agreement", r.Stages[0].Kind);
+            Assert.Equal("Проверить", r.Stages[0].Attributes["Name"]);
             Assert.Equal(new[] { "Начальник отдела", "Юрист" }, r.Stages[1].Executors);
         }
 
         [Theory]
-        [InlineData("{\"title\":\"x\"}", "стадии")]
-        [InlineData("{\"title\":\"x\",\"stages\":[]}", "стадии")]
-        [InlineData("{\"title\":\"x\",\"stages\":[{\"kind\":\"Task\"}]}", "executors")]
-        [InlineData("{\"title\":\"x\",\"stages\":[{\"executors\":[\"a\"],\"kind\":\"?\"}]}", "kind")]
-        [InlineData("{\"title\":\"x\",\"stages\":[\"a\"]}", "объекты")]
+        [InlineData("{}", "стадии")]
+        [InlineData("{\"stages\":[]}", "стадии")]
+        [InlineData("{\"stages\":[{\"attributes\":{}}]}", "executors")]
+        [InlineData("{\"stages\":[\"a\"]}", "объекты")]
         public async Task Create_workflow_rejects_unclear_stages(string json, string expected)
         {
             var (tools, gateway, confirm) = Create();
@@ -262,6 +265,20 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Chat_send_can_edit_an_own_message_in_a_chat()
+        {
+            var (tools, gateway, confirm) = Create();
+            var chat = Guid.NewGuid();
+            var message = Guid.NewGuid();
+
+            await Ok(tools, "chat_send", new JObject { ["chat"] = chat.ToString(), ["edit"] = message.ToString(), ["text"] = "Исправленный текст" });
+
+            Assert.Single(confirm.Requests);
+            Assert.Equal(message, gateway.LastChatSend.Edit);
+            Assert.Equal("Исправленный текст", gateway.LastChatSend.Text);
+        }
+
+        [Fact]
         public async Task Chat_send_creates_a_new_chat_with_members_and_objects()
         {
             var (tools, gateway, _) = Create();
@@ -288,6 +305,8 @@ namespace PilotIntelligentChat.Core.Tests
         [InlineData("{\"chat\":\"00000000-0000-0000-0000-000000000001\",\"text\":\"x\",\"newName\":\"y\"}", "вместе нельзя")]
         [InlineData("{\"newName\":\"y\",\"kind\":\"канал\"}", "kind")]
         [InlineData("{\"chat\":\"00000000-0000-0000-0000-000000000001\",\"text\":\"x\",\"replyTo\":\"нет\"}", "replyTo")]
+        [InlineData("{\"text\":\"x\",\"edit\":\"00000000-0000-0000-0000-000000000002\"}", "укажи chat")]
+        [InlineData("{\"chat\":\"00000000-0000-0000-0000-000000000001\",\"text\":\"x\",\"edit\":\"00000000-0000-0000-0000-000000000002\",\"replyTo\":\"00000000-0000-0000-0000-000000000003\"}", "вместе нельзя")]
         public async Task Chat_send_rejects_unclear_requests_before_asking(string json, string expected)
         {
             var (tools, gateway, confirm) = Create();
