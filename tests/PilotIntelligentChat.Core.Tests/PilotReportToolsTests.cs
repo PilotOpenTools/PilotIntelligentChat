@@ -108,16 +108,18 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public async Task Reports_of_the_database_are_searched_by_the_report_type_and_filtered_by_name()
+        public async Task Reports_of_the_database_are_walked_from_the_report_root_and_filtered_by_name()
         {
             var (tools, gateway, _) = Create();
-            gateway.Tables["search"] = () => FakeGateway.Table(new[] { "id", "name", "path", "created", "creator", "modified", "files", "size" },
+            gateway.Tables["walk"] = () => FakeGateway.Table(new[] { "id", "name", "path", "created", "creator", "modified", "files", "size" },
                 new object[] { _report.ToString(), "Отчёт по проектам", "Отчёты", "2026-01-01", "Демо", null, 1, 100 },
                 new object[] { Guid.NewGuid().ToString(), "Другое", "Отчёты", "2026-01-01", "Демо", null, 1, 100 });
 
             var json = await Call(tools, "find_reports", Args(("name", "проект")));
 
-            Assert.Equal(PilotTools.ReportTypeName, gateway.LastQuery.TypeName);
+            Assert.Equal(PilotTools.ReportRootId, gateway.LastWalkRoot);
+            Assert.Equal(PilotTools.ReportTypeName, gateway.LastWalkType);
+            Assert.Contains(PilotTools.ReportSourceTypesAttribute, gateway.LastProjection.Attributes);
             Assert.Single(_store.Get((string)json["set"]).Rows);
         }
 
@@ -125,7 +127,7 @@ namespace PilotIntelligentChat.Core.Tests
         public async Task A_database_without_the_report_type_points_to_the_samples()
         {
             var (tools, gateway, _) = Create();
-            gateway.Tables["search"] = () => throw new PilotToolException("Тип не найден: Report_6088");
+            gateway.Tables["walk"] = () => throw new PilotToolException("Тип не найден: Report_6088");
 
             var text = await Fail(tools, "find_reports", Args());
 
@@ -194,6 +196,19 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal("PilotReport", (string)json["outline"]["name"]);
             Assert.Equal(Chat().Length, (int)json["chars"]);
             Assert.NotEqual(Guid.Empty, file.FileId);
+            Assert.Null(json["sourceTypes"]);
+        }
+
+        [Fact]
+        public async Task Opening_by_id_shows_the_types_the_report_is_offered_for()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_report, "Мой отчёт", "report.repx", Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Chat())).ToArray());
+            gateway.ObjectAttributes[PilotTools.ReportSourceTypesAttribute] = "ecm_doc; document";
+
+            var json = await Call(tools, "open_report", Args(("id", _report.ToString())));
+
+            Assert.Equal("ecm_doc; document", (string)json["sourceTypes"]);
         }
 
         [Fact]
@@ -404,6 +419,41 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Contains(request.Summary, l => l.StartsWith("Проверка: ошибок 0"));
             Assert.Contains(request.Summary, l => l.Contains("образец «Отчет о чатах по проекту»"));
             Assert.Contains(confirm.Requests[0].Lines, l => l.StartsWith("Отчёт: Мои чаты"));
+        }
+
+        [Fact]
+        public async Task A_new_report_without_types_warns_that_it_will_not_be_in_the_build_menu()
+        {
+            var (tools, gateway, confirm) = Create();
+            var draft = await OpenSample(tools);
+
+            await Call(tools, "save_report", Args(("draft", draft), ("name", "Без типов")));
+
+            Assert.Null(gateway.LastSaveReport.SourceTypes);
+            Assert.Contains(confirm.Requests[0].Lines, l => l.Contains("не заданы") && l.Contains("types"));
+        }
+
+        [Fact]
+        public async Task Types_for_the_build_menu_go_into_the_request_and_the_card()
+        {
+            var (tools, gateway, confirm) = Create();
+            var draft = await OpenSample(tools);
+
+            await Call(tools, "save_report", Args(("draft", draft), ("name", "С типами"), ("types", new[] { "ecm_doc", "document" })));
+
+            Assert.Equal(new[] { "ecm_doc", "document" }, gateway.LastSaveReport.SourceTypes);
+            Assert.Contains(confirm.Requests[0].Lines, l => l == "Типы для меню «Построить отчёт»: ecm_doc; document");
+            Assert.DoesNotContain(confirm.Requests[0].Lines, l => l.Contains("не заданы"));
+        }
+
+        [Fact]
+        public async Task An_empty_types_list_is_refused_instead_of_silently_clearing_the_field()
+        {
+            var (tools, gateway, _) = Create();
+            var draft = await OpenSample(tools);
+
+            Assert.Contains("types пуст", await Fail(tools, "save_report", Args(("draft", draft), ("name", "X"), ("types", new string[0]))));
+            Assert.Null(gateway.LastSaveReport);
         }
 
         [Fact]

@@ -196,8 +196,16 @@ namespace PilotIntelligentChat.Core.Tests
             return Batch("objects", "get_objects:" + ids.Length);
         }
 
-        public Task<PilotTable> WalkTreeAsync(Guid rootId, int maxDepth, string typeName, int max, Projection projection, CancellationToken c) =>
-            Batch("walk", "walk:" + rootId + ":" + maxDepth + ":" + typeName + ":" + max);
+        public Guid LastWalkRoot { get; private set; }
+        public string LastWalkType { get; private set; }
+
+        public Task<PilotTable> WalkTreeAsync(Guid rootId, int maxDepth, string typeName, int max, Projection projection, CancellationToken c)
+        {
+            LastWalkRoot = rootId;
+            LastWalkType = typeName;
+            LastProjection = projection;
+            return Batch("walk", "walk:" + rootId + ":" + maxDepth + ":" + typeName + ":" + max);
+        }
 
         public Task<PilotTable> FindPeopleAsync(string query, bool includeDeleted, int max, CancellationToken c) => Batch("people", "people:" + query + ":" + max);
         public Task<PilotTable> FindOrgUnitsAsync(string query, string kind, int max, CancellationToken c) => Batch("units", "units:" + query + ":" + kind);
@@ -364,12 +372,18 @@ namespace PilotIntelligentChat.Core.Tests
 
         public Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken c) => Batch("relations", "relations:" + id);
 
+        /// <summary>Дополнительные атрибуты, которые get_object вернёт у любого объекта.</summary>
+        public Dictionary<string, object> ObjectAttributes { get; } = new Dictionary<string, object>();
+
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)
         {
             Calls.Add("get_object:" + id);
             if (ThrowNotFound)
                 throw new PilotToolException("Объект не найден или нет доступа");
-            return Task.FromResult(new ObjectDetails { Id = id, Name = "Объект", Type = "Project", Attributes = new Dictionary<string, object> { ["Code"] = BigAttributeChars > 0 ? new string('x', BigAttributeChars) : "A-1" } });
+            var attributes = new Dictionary<string, object> { ["Code"] = BigAttributeChars > 0 ? new string('x', BigAttributeChars) : "A-1" };
+            foreach (var pair in ObjectAttributes)
+                attributes[pair.Key] = pair.Value;
+            return Task.FromResult(new ObjectDetails { Id = id, Name = "Объект", Type = "Project", Attributes = attributes });
         }
 
         public Task<ChildrenOutcome> GetChildrenAsync(Guid id, int max, CancellationToken c)

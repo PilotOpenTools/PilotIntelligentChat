@@ -463,7 +463,13 @@ namespace PilotIntelligentChat.Core.Pilot
         public string Name { get; set; }
         public string FileName { get; set; }
 
-        /// <summary>Папка отчётов для нового отчёта; пусто: найти папку отчётов базы.</summary>
+        /// <summary>
+        /// Типы объектов, для которых отчёт появляется в меню «Построить отчёт» (атрибут «Имена типов для построения отчёта»).
+        /// null: не менять (у нового отчёта поле остаётся пустым).
+        /// </summary>
+        public string[] SourceTypes { get; set; }
+
+        /// <summary>Папка отчётов для нового отчёта; пусто: корень отчётов базы (клиент ищет отчёты для меню только под ним).</summary>
         public Guid? ParentId { get; set; }
 
         public byte[] Content { get; set; }

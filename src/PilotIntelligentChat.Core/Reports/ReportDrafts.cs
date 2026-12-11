@@ -33,6 +33,9 @@ namespace PilotIntelligentChat.Core.Reports
 
         public string Content { get; private set; }
 
+        /// <summary>Значение атрибута «Имена типов для построения отчёта» отчёта из Pilot на момент открытия.</summary>
+        public string SourceTypes { get; set; }
+
         /// <summary>Что было при открытии: с этим считаются отличия.</summary>
         public string BaseContent { get; private set; }
 

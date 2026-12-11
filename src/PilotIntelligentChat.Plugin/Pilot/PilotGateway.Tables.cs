@@ -667,7 +667,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         public async Task<PilotTable> GetHistoryAsync(Guid[] ids, int max, CancellationToken cancellation)
         {
-            var items = await ObservableWait.CollectAsync<IHistoryItem>(_ui, () => _repository.GetHistoryItems(ids), HistoryIdle, HistoryTotal).ConfigureAwait(false);
+            // GetHistoryItems принимает id записей истории, а не объектов (с id объектов сервер отвечает «HistoryItem ... does not exist»
+            // и клиент показывает окно ошибки). Id записей есть у загруженного объекта.
+            var loaded = await LoadAsync(ids).ConfigureAwait(false);
+            var historyIds = await OnUi(() => loaded.Values.Where(o => o.State != DataState.NonExistent).SelectMany(o => o.HistoryItems()).Distinct().ToArray()).ConfigureAwait(false);
+            var items = historyIds.Length == 0
+                ? new List<IHistoryItem>()
+                : await ObservableWait.CollectAsync<IHistoryItem>(_ui, () => _repository.GetHistoryItems(historyIds), HistoryIdle, HistoryTotal).ConfigureAwait(false);
             return await OnUi(() =>
             {
                 var sorted = items.Where(i => i != null).OrderByDescending(i => i.Created).ToList();
@@ -679,7 +685,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         _repository.GetPerson(item.CreatorId)?.DisplayName, item.Reason,
                     });
                 if (sorted.Count == 0)
-                    table.Note = "Записей истории нет или сервер не ответил за " + (int)HistoryTotal.TotalSeconds + " с";
+                    table.Note = historyIds.Length == 0
+                        ? "У объектов нет записей истории (запись появляется при изменениях, которые клиент помечает для истории)"
+                        : "Сервер не ответил по записям истории за " + (int)HistoryTotal.TotalSeconds + " с";
                 return table;
             }).ConfigureAwait(false);
         }

@@ -16,6 +16,12 @@ namespace PilotIntelligentChat.Core.Pilot
     public sealed partial class PilotTools
     {
         public const string ReportTypeName = "Report_6088AF81-061E-456E-9225-CF65B7B25368";
+
+        /// <summary>Атрибут отчёта «Имена типов для построения отчёта»: системные имена типов через «;».</summary>
+        public const string ReportSourceTypesAttribute = "Report_source_types_names_76e09b65-9785-40cc-986e-b35cd6c3a4fe";
+
+        /// <summary>Корень отчётов (SystemObjectIds.ReportRootObjectId): отчёты для меню клиент берёт только из него. Поиск служебные объекты не видит, поэтому отчёты ищем обходом от корня.</summary>
+        public static readonly Guid ReportRootId = new Guid("7DAB217D-6E06-4C2C-AB77-B5EC9361415D");
         private const long MaxReportBytes = 3L * 1024 * 1024;
         private const int ReportXmlChunk = 8000;
         private const int ReportXmlChunkMax = 14000;
@@ -90,9 +96,10 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(new JObject
                 {
                     ["draft"] = Str("Рабочая копия из open_report"),
-                    ["id"] = Str("GUID существующего отчёта: перезаписать его новой версией"),
+                    ["id"] = Str("GUID отчёта: записать новой версией"),
                     ["name"] = Str("Имя нового отчёта (без id)"),
-                    ["parentId"] = Str("GUID папки отчётов; по умолчанию папка отчётов базы"),
+                    ["parentId"] = Str("Папка в корне отчётов; по умолчанию сам корень"),
+                    ["types"] = StrList("Имена типов (list_types), для которых отчёт в меню «Построить отчёт»; без них в меню его нет. Не задано: не менять"),
                     ["force"] = Flag("Сохранить, несмотря на ошибки проверки"),
                     ["dryRun"] = Flag("Только показать карточку"),
                 }, "draft"), SaveReportAsync);
@@ -149,15 +156,16 @@ namespace PilotIntelligentChat.Core.Pilot
                 return TableResult(table, "Образцы отчётов");
             }
 
+            // Поиск отчёты не видит (служебные объекты): обходим дерево от корня отчётов.
             PilotTable found;
             try
             {
-                found = await _gateway.SearchTableAsync(new ObjectQuery { TypeName = ReportTypeName, Max = 1000 },
-                    new Projection { Fields = new[] { "id", "name", "path", "created", "creator", "modified", "files", "size" } }, ct).ConfigureAwait(false);
+                found = await _gateway.WalkTreeAsync(ReportRootId, 6, ReportTypeName, 1000,
+                    new Projection { Fields = new[] { "id", "name", "path", "created", "creator", "modified", "files", "size" }, Attributes = new[] { ReportSourceTypesAttribute } }, ct).ConfigureAwait(false);
             }
-            catch (PilotToolException ex) when (ex.Message.IndexOf("тип", StringComparison.OrdinalIgnoreCase) >= 0)
+            catch (PilotToolException ex) when (ex.Message.IndexOf("тип", StringComparison.OrdinalIgnoreCase) >= 0 || ex.Message.IndexOf("не существует", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                throw new PilotToolException("В этой базе нет типа отчётов (" + ReportTypeName + "). Образцы формата: find_reports samples=true. " + ex.Message);
+                throw new PilotToolException("В этой базе нет корня или типа отчётов (" + ReportTypeName + "). Образцы формата: find_reports samples=true. " + ex.Message);
             }
 
             var nameColumn = Array.IndexOf(found.Columns, "name");
@@ -218,6 +226,9 @@ namespace PilotIntelligentChat.Core.Pilot
                 draft.FileId = fileId;
                 draft.FileName = data.Name ?? Cells.Text(chosen[nameColumn]);
                 draft.SourceName = draft.FileName;
+                var details = await _gateway.GetObjectAsync(id, ct).ConfigureAwait(false);
+                if (details.Attributes != null && details.Attributes.TryGetValue(ReportSourceTypesAttribute, out var types) && types != null)
+                    draft.SourceTypes = Convert.ToString(types, CultureInfo.InvariantCulture);
             }
             return Describe(draft);
         }
@@ -234,6 +245,8 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             if (draft.ObjectId != null)
                 answer["objectId"] = draft.ObjectId.ToString();
+            if (!string.IsNullOrWhiteSpace(draft.SourceTypes))
+                answer["sourceTypes"] = draft.SourceTypes;
             try
             {
                 answer["outline"] = ReportXml.Outline(draft.Content);
@@ -435,6 +448,12 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             var idText = Optional(args, "id");
             var summary = new List<string>();
+            if (args["types"] != null && args["types"].Type != JTokenType.Null)
+            {
+                request.SourceTypes = Strings(args, "types");
+                if (request.SourceTypes.Length == 0)
+                    throw new PilotToolException("types пуст: перечисли системные имена типов (list_types) или не передавай параметр.");
+            }
             if (idText != null)
             {
                 request.ObjectId = GuidArg(args, "id");
@@ -450,6 +469,11 @@ namespace PilotIntelligentChat.Core.Pilot
                 request.Name = name;
                 request.FileName = name.EndsWith(".repx", StringComparison.OrdinalIgnoreCase) ? name : name + ".repx";
             }
+
+            if (request.SourceTypes != null)
+                summary.Add("Типы для меню «Построить отчёт»: " + string.Join("; ", request.SourceTypes));
+            else if (idText == null)
+                summary.Add("Типы для меню «Построить отчёт» не заданы: отчёт будет только в списке отчётов (параметр types)");
 
             var diff = ReportDiff.Compare(draft.BaseContent, draft.Content);
             summary.Add("Размер: " + draft.Content.Length.ToString("N0", CultureInfo.GetCultureInfo("ru-RU")) + " символов");
