@@ -179,6 +179,18 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Doc_text_honours_a_small_maxChars()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "A", "заметка.txt", Utf8(new string('я', 1200)));
+
+            var part = await Call(tools, "doc_text", new JObject { ["id"] = _objectA.ToString(), ["maxChars"] = 200 });
+
+            Assert.Equal(200, ((string)part["text"]).Length);
+            Assert.Equal("Дальше: offset=200", (string)part["next"]);
+        }
+
+        [Fact]
         public async Task Doc_text_reads_docx_and_pptx_slides_and_xps_lines()
         {
             var (tools, gateway, _) = Create();

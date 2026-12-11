@@ -204,46 +204,18 @@ namespace PilotIntelligentChat.Core.Documents
         {
             var content = new DocumentContent { Kind = "xps" };
             // Страницы берём так же, как рисование замечаний: по порядку из FixedDocument, с разобранными кусками .piece.
-            foreach (var xpsPage in XpsPackage.Pages(bytes))
+            var pages = XpsPackage.Pages(bytes);
+            var blocks = XpsText.Blocks(pages);
+            for (var number = 1; number <= pages.Count; number++)
             {
-                var glyphs = new List<Tuple<double, double, string>>();
-                foreach (var glyph in xpsPage.Document.Descendants().Where(e => e.Name.LocalName == "Glyphs"))
-                {
-                    var text = (string)glyph.Attribute("UnicodeString");
-                    if (string.IsNullOrEmpty(text))
-                        continue;
-                    glyphs.Add(Tuple.Create(Coordinate(glyph, "OriginY"), Coordinate(glyph, "OriginX"), text));
-                }
-
-                // Строки собираются кластерами по вертикали: фрагменты одной строки чуть расходятся по Y, поэтому округления мало.
-                var lines = new List<List<Tuple<double, double, string>>>();
-                foreach (var glyph in glyphs.OrderBy(g => g.Item1))
-                {
-                    var line = lines.LastOrDefault();
-                    if (line == null || Math.Abs(glyph.Item1 - line[0].Item1) > 3)
-                        lines.Add(line = new List<Tuple<double, double, string>>());
-                    line.Add(glyph);
-                }
-                var page = new StringBuilder();
-                foreach (var line in lines)
-                {
-                    if (page.Length > 0)
-                        page.Append('\n');
-                    page.Append(string.Join(" ", line.OrderBy(g => g.Item2).Select(g => g.Item3)));
-                }
-                content.Pages.Add(page.ToString());
+                var onPage = number;
+                content.Pages.Add(XpsText.PageText(blocks.Where(b => b.Page == onPage)));
             }
             if (content.Pages.Count == 0)
                 throw new InvalidDataException("В XPS нет страниц.");
             if (content.Pages.All(p => p.Length == 0))
                 content.Note = "На страницах нет текстового слоя (чертёж или скан): текст не извлечь. Страницу можно посмотреть через get_page_image.";
             return content;
-        }
-
-        private static double Coordinate(XElement glyph, string name)
-        {
-            var text = (string)glyph.Attribute(name);
-            return double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
         }
 
         private static int Number(string path)

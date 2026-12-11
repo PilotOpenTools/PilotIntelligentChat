@@ -22,6 +22,9 @@ namespace PilotIntelligentChat.Core.Documents
         /// <summary>Ширина каждого символа; пусто, если шрифт её не задаёт (тогда символы считаются одинаковыми).</summary>
         public double[] Advances { get; set; }
 
+        /// <summary>Ширина блока посчитана по Indices шрифта (а не по запасной ширине символа): по ней можно судить о пробеле между блоками.</summary>
+        public bool ExactAdvances { get; set; }
+
         public XpsTextBlock Copy() => (XpsTextBlock)MemberwiseClone();
     }
 
@@ -84,7 +87,41 @@ namespace PilotIntelligentChat.Core.Documents
                 FontSize = effectiveSize,
                 Page = page,
                 Advances = advances,
+                ExactAdvances = !string.IsNullOrEmpty(glyph.Attribute("Indices")?.Value),
             };
+        }
+
+        /// <summary>
+        /// Текст одной страницы: строки сверху вниз, внутри строки слева направо. Пробел между соседними фрагментами ставится только там,
+        /// где между ними есть зазор: приложения режут «XPS-МАРКЕР-2» на отдельные куски вокруг дефиса, и склеивать их через пробел нельзя.
+        /// </summary>
+        public static string PageText(IEnumerable<XpsTextBlock> blocks)
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var line in Lines(blocks))
+            {
+                if (text.Length > 0)
+                    text.Append('\n');
+                XpsTextBlock previous = null;
+                foreach (var block in line)
+                {
+                    if (previous != null && NeedsSpace(previous, block))
+                        text.Append(' ');
+                    text.Append(block.Text);
+                    previous = block;
+                }
+            }
+            return text.ToString();
+        }
+
+        private static bool NeedsSpace(XpsTextBlock previous, XpsTextBlock next)
+        {
+            if (char.IsWhiteSpace(previous.Text[previous.Text.Length - 1]) || char.IsWhiteSpace(next.Text[0]))
+                return false;
+            if (!previous.ExactAdvances)
+                return true; // ширина оценочная: по зазору судить нельзя, оставляем пробел
+            var gap = next.X - (previous.X + previous.Width);
+            return gap > Math.Max(previous.FontSize, next.FontSize) * 0.12;
         }
 
         /// <summary>Все вхождения фразы без учёта регистра: сначала внутри одного блока, а если нигде нет, по склеенным блокам одной строки.</summary>

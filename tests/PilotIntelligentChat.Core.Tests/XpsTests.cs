@@ -287,6 +287,37 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Document_text_does_not_put_spaces_around_a_hyphen_split_into_its_own_run()
+        {
+            // Приложение режет «XPS-МАРКЕР-2» на пять кусков, они идут встык: пробелов в тексте быть не должно.
+            var xps = XpsFixture.Package(new List<(string, string)>
+            {
+                ("1.fpage", XpsFixture.Page(300, 100,
+                    XpsFixture.Glyphs("XPS", 10, 30), XpsFixture.Glyphs("-", 34, 30), XpsFixture.Glyphs("МАРКЕР", 42, 30),
+                    XpsFixture.Glyphs("-", 90, 30), XpsFixture.Glyphs("2", 98, 30))),
+            });
+
+            var content = DocumentReader.Read("a.xps", xps);
+
+            Assert.Equal("XPS-МАРКЕР-2", content.Pages[0]);
+        }
+
+        [Fact]
+        public void Document_text_keeps_a_space_where_runs_have_a_gap_and_for_runs_of_unknown_width()
+        {
+            var noIndices = "<Glyphs OriginX=\"10\" OriginY=\"60\" FontRenderingEmSize=\"16\" UnicodeString=\"раз\"/>" +
+                            "<Glyphs OriginX=\"40\" OriginY=\"60\" FontRenderingEmSize=\"16\" UnicodeString=\"два\"/>";
+            var xps = XpsFixture.Package(new List<(string, string)>
+            {
+                ("1.fpage", XpsFixture.Page(300, 100, XpsFixture.Glyphs("Иванов", 10, 30), XpsFixture.Glyphs("директор", 62, 30), noIndices)),
+            });
+
+            var content = DocumentReader.Read("a.xps", xps);
+
+            Assert.Equal("Иванов директор\nраз два", content.Pages[0]);
+        }
+
+        [Fact]
         public void Pages_without_a_text_layer_say_so_instead_of_claiming_there_are_no_pages()
         {
             var xps = XpsFixture.Package(new List<(string, string)> { ("1.fpage", XpsFixture.Page(100, 200, "<Path Data=\"M 0,0 L 10,10\"/>")) });

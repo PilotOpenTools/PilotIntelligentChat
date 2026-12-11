@@ -274,7 +274,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 throw new PilotToolException("Формат файла «" + file.Name + "» не поддержан. Можно: " + DocumentReader.SupportedList + ".");
             var content = await ReadDocumentAsync(file, MaxDocumentBytes, ct).ConfigureAwait(false);
 
-            var maxChars = Clamp(Int(args, "maxChars", 20000), 500, 60000);
+            var maxChars = Clamp(Int(args, "maxChars", 20000), 100, 60000);
             var offset = Math.Max(0, Int(args, "offset", 0));
             var page = Int(args, "page", 0);
             if (page > content.Pages.Count)
