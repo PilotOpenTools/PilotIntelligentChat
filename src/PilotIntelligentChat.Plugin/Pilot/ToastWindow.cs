@@ -1,5 +1,7 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -9,11 +11,22 @@ namespace PilotIntelligentChat.Plugin.Pilot
     /// <summary>
     /// Небольшое уведомление в правом нижнем углу экрана. Своё окно, а не значок в трее клиента: на проверке
     /// IPilotDialogService.ShowBalloon отвечал без ошибки, но Windows уведомления не показывал (клиент не зарегистрирован как отправитель).
-    /// Окно не отбирает фокус, закрывается само через несколько секунд или по щелчку.
+    /// Окно не отбирает фокус, пропускает щелчки мыши сквозь себя (иначе на 6 секунд закрывало бы кнопку отправки чата, если клиент развёрнут
+    /// на весь экран) и закрывается само.
     /// </summary>
     internal static class ToastWindow
     {
-        private const int Seconds = 8;
+        private const int Seconds = 6;
+        private const int GwlExStyle = -20;
+        private const int WsExTransparent = 0x20;
+        private const int WsExToolWindow = 0x80;
+        private const int WsExNoActivate = 0x08000000;
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
 
         /// <summary>Вызывать на UI-потоке клиента.</summary>
         public static void Show(string title, string message, string icon)
@@ -47,7 +60,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 SizeToContent = SizeToContent.WidthAndHeight,
                 MaxWidth = 380,
                 Content = card,
-                Cursor = System.Windows.Input.Cursors.Hand,
             };
             window.SourceInitialized += (s, e) =>
             {
@@ -55,8 +67,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var area = SystemParameters.WorkArea;
                 window.Left = area.Right - window.ActualWidth - 8;
                 window.Top = area.Bottom - window.ActualHeight - 8;
+
+                // Щелчки идут к окну под уведомлением, фокус не берётся, в Alt+Tab окна нет.
+                var handle = new WindowInteropHelper(window).Handle;
+                SetWindowLong(handle, GwlExStyle, GetWindowLong(handle, GwlExStyle) | WsExTransparent | WsExToolWindow | WsExNoActivate);
             };
-            window.MouseLeftButtonDown += (s, e) => window.Close();
 
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Seconds) };
             timer.Tick += (s, e) =>
