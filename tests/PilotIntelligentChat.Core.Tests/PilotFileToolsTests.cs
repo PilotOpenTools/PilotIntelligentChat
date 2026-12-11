@@ -93,7 +93,7 @@ namespace PilotIntelligentChat.Core.Tests
         {
             var (tools, _, _) = Create(groupEnabled: id => id != PilotToolGroups.Files);
 
-            foreach (var name in new[] { "get_files", "find_duplicates", "doc_text", "doc_search", "load_table", "download_files", "upload_files" })
+            foreach (var name in new[] { "get_files", "find_duplicates", "doc_text", "doc_search", "load_table", "download_files", "upload_files", "delete_files" })
                 Assert.Equal(PilotToolGroups.Files, tools.GroupOf(name));
             Assert.DoesNotContain(tools.ListTools(), t => t.Name == "doc_text");
             var text = await Fail(tools, "doc_text", new JObject { ["id"] = _objectA.ToString() });
@@ -101,7 +101,7 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void Only_download_and_upload_are_write_tools()
+        public void Only_download_upload_and_delete_are_write_tools()
         {
             var (tools, _, _) = Create(mode: WriteMode.ReadOnly);
 
@@ -110,6 +110,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Contains("doc_search", readable);
             Assert.DoesNotContain("download_files", readable);
             Assert.DoesNotContain("upload_files", readable);
+            Assert.DoesNotContain("delete_files", readable);
         }
 
         // ---- список и дубли ----
@@ -442,6 +443,86 @@ namespace PilotIntelligentChat.Core.Tests
 
             var json = await Call(tools, "upload_files", new JObject { ["id"] = _objectA.ToString(), ["files"] = new JArray(Path.Combine(_folder, "а.txt")), ["dryRun"] = true });
 
+            Assert.True((bool)json["dryRun"]);
+            Assert.Empty(confirm.Requests);
+        }
+
+        // ---- убрать файлы ----
+
+        [Fact]
+        public async Task Delete_files_by_file_ids_sends_one_plan_after_one_card()
+        {
+            var (tools, gateway, confirm) = Create();
+            var fileA = Guid.NewGuid();
+            var fileB = Guid.NewGuid();
+
+            await Call(tools, "delete_files", new JObject { ["id"] = _objectA.ToString(), ["fileIds"] = new JArray(fileA.ToString(), fileB.ToString(), fileA.ToString()) });
+
+            Assert.Single(confirm.Requests);
+            Assert.Equal(new[] { fileA, fileB }, gateway.LastDeleteFiles.Items.Select(i => i.FileId).ToArray());
+            Assert.All(gateway.LastDeleteFiles.Items, i => Assert.Equal(_objectA, i.ObjectId));
+        }
+
+        [Fact]
+        public async Task Delete_files_by_name_mask_takes_matching_files_of_the_objects()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "Раздел АР", "План.pdf", Utf8("a"));
+            gateway.AddFile(_objectA, "Раздел АР", "Смета.xlsx", Utf8("b"));
+            gateway.AddFile(_objectB, "Раздел КР", "План.PDF", Utf8("c"));
+
+            await Call(tools, "delete_files", new JObject { ["ids"] = new JArray(_objectA.ToString(), _objectB.ToString()), ["name"] = "*.pdf" });
+
+            Assert.Equal(2, gateway.LastDeleteFiles.Items.Count);
+            Assert.Equal(new[] { _objectA, _objectB }, gateway.LastDeleteFiles.Items.Select(i => i.ObjectId).ToArray());
+        }
+
+        [Fact]
+        public async Task Delete_files_takes_object_and_file_from_set_rows()
+        {
+            var (tools, gateway, _) = Create();
+            var store = new DataSetStore();
+            var fileA = Guid.NewGuid();
+            var fileB = Guid.NewGuid();
+            var set = store.Add(new[] { "objectId", "fileId", "keep" }, new System.Collections.Generic.List<object[]>
+            {
+                new object[] { _objectA.ToString(), fileA.ToString(), false },
+                new object[] { _objectB.ToString(), fileB.ToString(), false },
+                new object[] { _objectB.ToString(), fileB.ToString(), false },
+            }, "лишние копии", out _);
+
+            await Call(tools, "delete_files", new JObject { ["set"] = set.Id }, store);
+
+            Assert.Equal(new[] { (_objectA, fileA), (_objectB, fileB) }, gateway.LastDeleteFiles.Items.Select(i => (i.ObjectId, i.FileId)).ToArray());
+        }
+
+        [Fact]
+        public async Task Delete_files_refuses_unclear_requests_before_asking()
+        {
+            var (tools, gateway, confirm) = Create();
+            gateway.AddFile(_objectA, "Раздел АР", "План.pdf", Utf8("a"));
+
+            var nothing = await Fail(tools, "delete_files", new JObject { ["id"] = _objectA.ToString() });
+            var notGuid = await Fail(tools, "delete_files", new JObject { ["id"] = _objectA.ToString(), ["fileIds"] = new JArray("не-guid") });
+            var noMatch = await Fail(tools, "delete_files", new JObject { ["ids"] = new JArray(_objectA.ToString()), ["name"] = "*.dwg" });
+
+            Assert.Contains("Не заданы файлы", nothing);
+            Assert.Contains("не GUID", notGuid);
+            Assert.Contains("*.dwg", noMatch);
+            Assert.Empty(confirm.Requests);
+            Assert.Null(gateway.LastDeleteFiles);
+        }
+
+        [Fact]
+        public async Task Delete_files_limits_one_call_and_dry_run_does_not_ask()
+        {
+            var (tools, gateway, confirm) = Create();
+            var many = new JArray(Enumerable.Range(0, 501).Select(_ => (object)Guid.NewGuid().ToString()).ToArray());
+
+            var tooMany = await Fail(tools, "delete_files", new JObject { ["id"] = _objectA.ToString(), ["fileIds"] = many });
+            var json = await Call(tools, "delete_files", new JObject { ["id"] = _objectA.ToString(), ["fileIds"] = new JArray(Guid.NewGuid().ToString()), ["dryRun"] = true });
+
+            Assert.Contains("500", tooMany);
             Assert.True((bool)json["dryRun"]);
             Assert.Empty(confirm.Requests);
         }

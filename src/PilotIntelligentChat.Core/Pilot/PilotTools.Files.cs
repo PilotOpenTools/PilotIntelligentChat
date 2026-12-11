@@ -27,6 +27,7 @@ namespace PilotIntelligentChat.Core.Pilot
         private const int MaxSearchFiles = 150;
         private const int MaxUploadFiles = 200;
         private const long MaxUploadBytes = 2L * 1024 * 1024 * 1024;
+        private const int MaxDeleteFiles = 500;
         private static readonly TimeSpan SearchBudget = TimeSpan.FromMinutes(6);
         private static readonly TimeSpan DownloadBudget = TimeSpan.FromMinutes(15);
 
@@ -37,7 +38,7 @@ namespace PilotIntelligentChat.Core.Pilot
             var list = new JObject { ["name"] = Str("Имя файла: маска (*.pdf, чертеж*) или часть имени; несколько через запятую"), ["max"] = Num("До 5000, по умолчанию 1000") };
             AddObjectSelectors(list);
             yield return ReadTool(g, "get_files",
-                "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата. Ответ набором sN. Сам по себе файлы не читает.",
+                "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата. Ответ набором sN. Содержимого не читает.",
                 Schema(list), GetFilesAsync);
 
             var dup = new JObject
@@ -47,11 +48,11 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             AddObjectSelectors(dup);
             yield return ReadTool(g, "find_duplicates",
-                "Дубликаты файлов среди объектов (ids или set): строки групп с колонкой keep (false у лишних копий), чтобы дальше убрать лишние через set_transform и bulk_edit с delete.",
+                "Дубликаты файлов среди объектов (ids или set): строки групп, keep=false у лишних копий; их убирает set_transform и delete_files.",
                 Schema(dup), FindDuplicatesAsync);
 
             yield return ReadTool(g, "doc_text",
-                "Текст документа Pilot: файл объекта (txt, csv, json, xml, html, docx, pptx, xlsx, xps, pdf; у скана текста нет, смотри get_page_image). page выбирает страницу, лист или слайд; длинный текст читай частями через offset.",
+                "Текст файла объекта Pilot (txt, csv, json, xml, html, docx, pptx, xlsx, xps, pdf; у скана текста нет, смотри get_page_image). page: страница, лист или слайд; длинный текст читай частями через offset.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID объекта с файлом"),
@@ -71,11 +72,11 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             AddObjectSelectors(search);
             yield return ReadTool(g, "doc_search",
-                "Поиск текста внутри файлов многих документов (до 100 объектов, " + MaxSearchFiles + " файлов, " + SearchBudget.TotalMinutes + " мин): объект, файл, страница и фрагмент. Ответ набором sN. Для поиска по названиям и атрибутам используй search_objects.",
+                "Поиск текста внутри файлов многих документов (до 100 объектов, " + MaxSearchFiles + " файлов, " + SearchBudget.TotalMinutes + " мин): объект, файл, страница, фрагмент. Ответ набором sN. По названиям и атрибутам ищет search_objects.",
                 Schema(search), DocSearchAsync);
 
             yield return ReadTool(g, "load_table",
-                "Загрузить таблицу из файла объекта (xlsx, csv, json) прямо в набор результатов, без записи на диск. Дальше set_view, set_transform, bulk_edit по колонкам, bulk_create.",
+                "Загрузить таблицу из файла объекта (xlsx, csv, json) в набор результатов, без записи на диск. Дальше set_view, set_transform, bulk_edit, bulk_create.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID объекта с файлом"),
@@ -93,7 +94,7 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             AddObjectSelectors(download);
             yield return WriteTool(g, "download_files",
-                "Скачать файлы объектов (до " + MaxFileObjects + " объектов, " + MaxDownloadFiles + " файлов) в разрешённую папку на компьютере. Одна карточка подтверждения, в ответе путь, размер и проверка md5 по каждому файлу.",
+                "Скачать файлы объектов (до " + MaxFileObjects + " объектов, " + MaxDownloadFiles + " файлов) в разрешённую папку на компьютере. Одна карточка, в ответе путь, размер и md5 по каждому файлу.",
                 Schema(download, "folder"), DownloadFilesAsync);
 
             var upload = new JObject
@@ -107,8 +108,21 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["dryRun"] = Flag("Только показать, что будет загружено"),
             };
             yield return WriteTool(g, "upload_files",
-                "Загрузить файлы с компьютера в объекты Pilot (до " + MaxUploadFiles + " файлов, только из разрешённых папок). Одна карточка подтверждения, в ответе отчёт по каждому файлу.",
+                "Загрузить файлы с компьютера в объекты Pilot (до " + MaxUploadFiles + " файлов, только из разрешённых папок). Одна карточка, в ответе отчёт по каждому файлу.",
                 Schema(upload), UploadFilesAsync);
+
+            var delete = new JObject
+            {
+                ["id"] = Str("GUID объекта (вместе с fileIds)"),
+                ["fileIds"] = StrList("GUID файлов объекта id (get_files)"),
+                ["ids"] = StrList("GUID объектов (вместе с name)"),
+                ["name"] = Str("Маска имени: убрать у объектов ids все файлы с такими именами (* = все)"),
+                ["set"] = Str("Набор get_files или find_duplicates, строка = файл (колонки objectId, fileId)"),
+                ["dryRun"] = Flag("Только показать, что будет убрано"),
+            };
+            yield return WriteTool(g, "delete_files",
+                "Убрать файлы из объектов Pilot (до " + MaxDeleteFiles + "): по fileIds, маске name или строкам набора. Объект остаётся. Одна карточка подтверждения.",
+                Schema(delete), DeleteFilesAsync);
         }
 
         // ---- список файлов и дубли ----
@@ -617,6 +631,62 @@ namespace PilotIntelligentChat.Core.Pilot
                 throw new PilotToolException("Общий размер больше " + Megabytes(MaxUploadBytes) + " за вызов.");
 
             return await WriteAsync(() => _gateway.PlanUploadFilesAsync(request, ct), "upload_files", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
+        }
+
+        // ---- убрать файлы ----
+
+        private async Task<McpToolResult> DeleteFilesAsync(JObject args, CancellationToken ct)
+        {
+            var request = new DeleteFilesRequest();
+            var seen = new HashSet<string>();
+            void Add(Guid objectId, Guid fileId)
+            {
+                if (seen.Add(objectId + "|" + fileId))
+                    request.Items.Add(new DeleteFileItem { ObjectId = objectId, FileId = fileId });
+            }
+
+            var fileIds = Strings(args, "fileIds");
+            if (Optional(args, "name") != null)
+            {
+                foreach (var file in await FilesOfAsync(args, MaxFileObjects, ct).ConfigureAwait(false))
+                    Add(file.ObjectId, file.FileId);
+                if (request.Items.Count == 0)
+                    throw new PilotToolException("По маске «" + Optional(args, "name") + "» у этих объектов файлов нет.");
+            }
+            else if (Optional(args, "set") != null)
+            {
+                var store = DataSetScope.Current ?? throw new PilotToolException("Наборы результатов здесь недоступны.");
+                var set = store.Get(Optional(args, "set"));
+                var objectIndex = set.ColumnIndex(Optional(args, "idColumn") ?? "objectId");
+                var fileIndex = set.ColumnIndex(Optional(args, "fileColumn") ?? "fileId");
+                foreach (var row in set.Rows)
+                {
+                    if (!Guid.TryParse(Cells.Text(row[objectIndex]), out var objectId) || !Guid.TryParse(Cells.Text(row[fileIndex]), out var fileId))
+                        throw new PilotToolException("В колонках набора с объектом и файлом должны быть GUID: «" + Cells.Text(row[objectIndex]) + "», «" + Cells.Text(row[fileIndex]) + "».");
+                    Add(objectId, fileId);
+                }
+            }
+            else if (fileIds.Length > 0)
+            {
+                var objectId = GuidArg(args, "id");
+                foreach (var raw in fileIds)
+                {
+                    if (!Guid.TryParse(raw, out var fileId))
+                        throw new PilotToolException("В fileIds есть не GUID: «" + raw + "».");
+                    Add(objectId, fileId);
+                }
+            }
+            else
+            {
+                throw new PilotToolException("Не заданы файлы: укажи id и fileIds, либо ids и name, либо set со строками файлов (get_files).");
+            }
+
+            if (request.Items.Count == 0)
+                throw new PilotToolException("Нет файлов для удаления.");
+            if (request.Items.Count > MaxDeleteFiles)
+                throw new PilotToolException("Файлов " + request.Items.Count + ", за один вызов не больше " + MaxDeleteFiles + ". Разбей на части (set_transform: limit и skip).");
+
+            return await WriteAsync(() => _gateway.PlanDeleteFilesAsync(request, ct), "delete_files", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
         }
     }
 }

@@ -322,6 +322,111 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return BulkOutcome(ReportItems(plan.Objects, o => o.Id, o => o.Name), results, timer);
         }
 
+        // ---- убрать файлы ----
+
+        private sealed class DeleteFilesObject
+        {
+            public Guid Id;
+            public string Name;
+            public readonly List<KeyValuePair<Guid, string>> Files = new List<KeyValuePair<Guid, string>>();
+        }
+
+        private sealed class DeleteFilesPlan
+        {
+            public readonly List<DeleteFilesObject> Objects = new List<DeleteFilesObject>();
+        }
+
+        public async Task<WritePlan> PlanDeleteFilesAsync(DeleteFilesRequest request, CancellationToken cancellation)
+        {
+            RequireModifier();
+            var ids = request.Items.Select(i => i.ObjectId).Distinct().ToArray();
+            var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
+
+            return await OnUi(() =>
+            {
+                var plan = new DeleteFilesPlan();
+                var problems = new List<string>();
+                var missingFiles = 0;
+                foreach (var id in ids)
+                {
+                    if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
+                    {
+                        problems.Add(id + ": не загрузился или недоступен");
+                        continue;
+                    }
+
+                    var target = new DeleteFilesObject { Id = id, Name = o.DisplayName };
+                    foreach (var item in request.Items.Where(i => i.ObjectId == id))
+                    {
+                        var file = o.Files.FirstOrDefault(f => f.Id == item.FileId);
+                        if (file == null)
+                            missingFiles++;
+                        else
+                            target.Files.Add(new KeyValuePair<Guid, string>(file.Id, file.Name));
+                    }
+                    if (target.Files.Count > 0)
+                        plan.Objects.Add(target);
+                }
+                RaiseProblems(problems, ids.Length);
+                if (plan.Objects.Count == 0)
+                    throw new PilotToolException("Удалять нечего: таких файлов у объектов уже нет (get_files покажет текущие).");
+
+                var count = plan.Objects.Sum(o => o.Files.Count);
+                var lines = new List<string>
+                {
+                    "Убрать файлов: " + count + " у объектов: " + plan.Objects.Count + ". Сами объекты остаются.",
+                };
+                if (missingFiles > 0)
+                    lines.Add("Не найдены у объекта, пропущены: " + missingFiles);
+                foreach (var obj in plan.Objects.Take(ExamplesShown))
+                    lines.Add(Quote(Short(obj.Name, 40)) + ": " + string.Join(", ", obj.Files.Take(3).Select(f => f.Value)) + (obj.Files.Count > 3 ? " и ещё " + (obj.Files.Count - 3) : ""));
+                if (plan.Objects.Count > ExamplesShown)
+                    lines.Add("…и ещё " + (plan.Objects.Count - ExamplesShown) + " объектов");
+                return new WritePlan { Title = "Убрать файлы из Pilot: " + count, Lines = lines.ToArray(), State = plan };
+            }).ConfigureAwait(false);
+        }
+
+        private async Task<WriteOutcome> ApplyDeleteFilesAsync(DeleteFilesPlan plan)
+        {
+            var timer = Stopwatch.StartNew();
+            var results = new Dictionary<Guid, ChunkResult>();
+            var stopped = false;
+            foreach (var chunk in Chunks(plan.Objects, UploadChunkObjects))
+            {
+                if (stopped)
+                {
+                    foreach (var obj in chunk)
+                        results[obj.Id] = new ChunkResult { Result = "skipped", Message = "не выполнено: остановлено после отклонения сервером" };
+                    continue;
+                }
+
+                await OnUi(() =>
+                {
+                    Modify(m =>
+                    {
+                        foreach (var obj in chunk)
+                        {
+                            var builder = m.EditById(obj.Id);
+                            foreach (var file in obj.Files)
+                                builder.RemoveFile(file.Key);
+                        }
+                    });
+                    return 0;
+                }).ConfigureAwait(false);
+
+                var expected = chunk.ToDictionary(o => o.Id);
+                var settled = await WaitSettledAsync(chunk.Select(o => o.Id).ToArray(), o => expected[o.Id].Files.All(f => o.Files.All(x => x.Id != f.Key)), goneIsOk: true).ConfigureAwait(false);
+                foreach (var pair in settled)
+                {
+                    if (pair.Value.Result == "ok" && string.IsNullOrEmpty(pair.Value.Message))
+                        pair.Value.Message = "убрано файлов: " + expected[pair.Key].Files.Count;
+                    results[pair.Key] = pair.Value;
+                }
+                stopped = settled.Values.Any(r => r.Result == "rejected");
+            }
+            return BulkOutcome(ReportItems(plan.Objects, o => o.Id, o => o.Name), results, timer);
+        }
+
         /// <summary>Загруженные файлы появились у объекта: для каждого есть файл с тем же именем и размером, которого раньше не было.</summary>
         private static bool UploadArrived(IDataObject o, UploadObject expected) =>
             expected.Files.Where(f => !f.Skip).All(f => o.Files.Any(x =>

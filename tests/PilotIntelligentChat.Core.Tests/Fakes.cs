@@ -343,6 +343,7 @@ namespace PilotIntelligentChat.Core.Tests
         public List<FakeFile> FileStore { get; } = new List<FakeFile>();
         public int FileReads { get; private set; }
         public UploadRequest LastUpload { get; private set; }
+        public DeleteFilesRequest LastDeleteFiles { get; private set; }
 
         /// <summary>Подменяет сумму, которую «посчитал» CopyFileToDiskAsync (проверка несовпадения).</summary>
         public string CopiedMd5Override { get; set; }
@@ -391,6 +392,13 @@ namespace PilotIntelligentChat.Core.Tests
             LastUpload = request;
             Calls.Add("plan_upload:" + request.Items.Count);
             return Task.FromResult(new WritePlan { Title = "Загрузить файлы", Lines = new[] { "Файлов: " + request.Items.Count }, State = request });
+        }
+
+        public Task<WritePlan> PlanDeleteFilesAsync(DeleteFilesRequest request, CancellationToken c)
+        {
+            LastDeleteFiles = request;
+            Calls.Add("plan_delete_files:" + request.Items.Count);
+            return Task.FromResult(new WritePlan { Title = "Убрать файлы", Lines = new[] { "Файлов: " + request.Items.Count }, State = request });
         }
 
         /// <summary>Картинка, которую вернёт get_page_image (по умолчанию PNG 1x1).</summary>

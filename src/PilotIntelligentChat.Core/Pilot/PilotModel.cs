@@ -377,6 +377,17 @@ namespace PilotIntelligentChat.Core.Pilot
         public bool AddWhenExists { get; set; }
     }
 
+    public sealed class DeleteFileItem
+    {
+        public Guid ObjectId { get; set; }
+        public Guid FileId { get; set; }
+    }
+
+    public sealed class DeleteFilesRequest
+    {
+        public List<DeleteFileItem> Items { get; set; } = new List<DeleteFileItem>();
+    }
+
     /// <summary>Страница документа картинкой. Координаты замечаний задаются в пикселях именно этой картинки (страница и масштаб те же).</summary>
     public sealed class PageImage
     {
@@ -780,6 +791,9 @@ namespace PilotIntelligentChat.Core.Pilot
         Task<FileCopyResult> CopyFileToDiskAsync(Guid objectId, Guid fileId, string path, CancellationToken cancellation);
 
         Task<WritePlan> PlanUploadFilesAsync(UploadRequest request, CancellationToken cancellation);
+
+        /// <summary>Убрать файлы из объектов (карточка подтверждения).</summary>
+        Task<WritePlan> PlanDeleteFilesAsync(DeleteFilesRequest request, CancellationToken cancellation);
 
         // ---- страницы и замечания ----
 
