@@ -28,21 +28,24 @@ namespace FastReport
 {
   public class ReportScript
   {
+    private System.Data.DataTable _table;
+
     private void _StartReport(object sender, EventArgs e)
     {
+      _table = new System.Data.DataTable(""Objects"");
+      _table.Columns.Add(""Title"", typeof(string));
+      _table.Columns.Add(""Size"", typeof(long));
       var accessKey = (string)Report.GetParameterValue(ReportConstants.ACCESS_KEY_PARAM_NAME);
       var connectionId = (string)Report.GetParameterValue(ReportConstants.CONNECTION_ID_PARAM_NAME);
       ReportContainerKeeper.BuildReportData(accessKey, connectionId, BuildReportData);
+      Report.RegisterData(_table, ""Objects"");
+      Report.GetDataSource(""Objects"").Enabled = true;
+      Data1.DataSource = Report.GetDataSource(""Objects"");
     }
 
     private void BuildReportData(IReportContainer container, IReportProgressListener progress, CancellationToken cancel)
     {
-      var table = new System.Data.DataTable(""Objects"");
-      table.Columns.Add(""Title"", typeof(string));
-      table.Columns.Add(""Size"", typeof(long));
-      Report.RegisterData(table, ""Objects"");
-      Report.GetDataSource(""Objects"").Enabled = true;
-      Data1.DataSource = Report.GetDataSource(""Objects"");
+      _table.Rows.Add(""Документ"", 10L);
     }
   }
 }
@@ -68,7 +71,7 @@ namespace FastReport
       <TextObject Name=""Text5"" Left=""500"" Width=""218.2"" Height=""21"" Text=""[Objects.Size]""/>
     </DataBand>
     <PageFooterBand Name=""PageFooter1"" Top=""99.15"" Width=""718.2"" Height=""21"">
-      <TextObject Name=""Text6"" Width=""718.2"" Height=""21"" Text=""Страница [Page] из [TotalPages]""/>
+      <TextObject Name=""Text6"" Width=""718.2"" Height=""21"" Text=""Страница [Page#] из [TotalPages#]""/>
     </PageFooterBand>
   </ReportPage>
 </Report>";
@@ -97,7 +100,7 @@ namespace FastReport
             Assert.Contains("class ReportScript", script);
             Assert.DoesNotContain("&lt;", script);
 
-            var changed = ReportFormats.Frx.SetScript(Objects, script.Replace("table.Columns.Add(\"Size\", typeof(long));", "if (1 < 2 && 3 > 2) table.Columns.Add(\"Size\", typeof(long));"));
+            var changed = ReportFormats.Frx.SetScript(Objects, script.Replace("_table.Columns.Add(\"Size\", typeof(long));", "if (1 < 2 && 3 > 2) _table.Columns.Add(\"Size\", typeof(long));"));
 
             Assert.Contains("if (1 &lt; 2 &amp;&amp; 3 &gt; 2)", changed);
             Assert.Contains("1 < 2 && 3 > 2", ReportFormats.Frx.GetScript(changed));
@@ -136,6 +139,39 @@ namespace FastReport
             Assert.Contains("Objects", outline["script"]["registerData"].Select(t => (string)t));
         }
 
+        // ---- встроенные образцы ----
+
+        [Fact]
+        public void Every_embedded_frx_sample_passes_validation_and_has_an_outline()
+        {
+            var samples = ReportSamples.Entries().Where(e => e.Format.Id == "frx").ToList();
+
+            Assert.Equal(3, samples.Count);
+            foreach (var sample in samples)
+            {
+                var text = ReportSamples.FindSample(sample.Name, "frx", out _, out _);
+                Assert.Empty(ReportFormats.Frx.Validate(text));
+                var outline = ReportFormats.Frx.Outline(text);
+                Assert.True((bool)outline["script"]["usesReportContainer"], sample.Name);
+                Assert.Equal("ecm_doc", (string)outline["sourceTypes"]);
+                Assert.NotEmpty(outline["pages"][0]["bands"]);
+            }
+        }
+
+        [Fact]
+        public void The_landscape_sample_reports_a_landscape_page_and_the_grouped_one_has_group_bands()
+        {
+            var flat = ReportFormats.Frx.Outline(ReportSamples.FindSample("Список выбранных объектов", "frx", out _, out _));
+            var grouped = ReportFormats.Frx.Outline(ReportSamples.FindSample("Состав выбранных объектов", "frx", out _, out _));
+            var dialog = ReportFormats.Frx.Outline(ReportSamples.FindSample("Отчёт с диалогом выбора", "frx", out _, out _));
+
+            Assert.True((bool)flat["pages"][0]["landscape"]);
+            Assert.Null(dialog["pages"][0]["landscape"]);
+            Assert.Contains("GroupHeaderBand", grouped["pages"][0]["bands"].ToString());
+            Assert.Contains("GroupFooterBand", grouped["pages"][0]["bands"].ToString());
+            Assert.Contains(grouped["totals"], t => (string)t["name"] == "GroupCount");
+        }
+
         // ---- проверка ----
 
         [Fact]
@@ -149,7 +185,7 @@ namespace FastReport
         [Fact]
         public void Csharp6_syntax_in_the_script_is_an_error()
         {
-            var bad = ReportFormats.Frx.SetScript(Objects, ReportFormats.Frx.GetScript(Objects).Replace("var table = ", "var name = $\"Объекты {1}\";\n      var table = "));
+            var bad = ReportFormats.Frx.SetScript(Objects, ReportFormats.Frx.GetScript(Objects).Replace("var accessKey = ", "var name = $\"Объекты {1}\";\n      var accessKey = "));
 
             var issues = ReportFormats.Frx.Validate(bad);
 
@@ -199,6 +235,22 @@ namespace FastReport
             Assert.Contains(ReportFormats.Frx.Validate(noParameter), i => i.Code == "source-types" && !i.IsError);
         }
 
+        [Fact]
+        public void Silent_mistakes_of_the_format_are_found()
+        {
+            var portrait = Objects.Replace("<ReportPage Name=\"Page1\"", "<ReportPage Name=\"Page1\" Landscape=\"true\"");
+            var landscape = Objects.Replace("<ReportPage Name=\"Page1\"", "<ReportPage Name=\"Page1\" Landscape=\"true\" PaperWidth=\"297\" PaperHeight=\"210\"");
+            var comma = Objects.Replace("Width=\"718.2\" Height=\"37.8\"", "Width=\"718,2\" Height=\"37.8\"");
+            var aggregate = Objects.Replace("Text=\"Страница [Page#] из [TotalPages#]\"", "Text=\"Всего [Count(Data1)] и [Sum([Objects.Size])]\"");
+            var pages = Objects.Replace("[TotalPages#]", "[TotalPages]");
+
+            Assert.Contains(ReportFormats.Frx.Validate(portrait), i => i.Code == "orientation" && !i.IsError && i.Message.Contains("PaperWidth=\"297\""));
+            Assert.DoesNotContain(ReportFormats.Frx.Validate(landscape), i => i.Code == "orientation");
+            Assert.Contains(ReportFormats.Frx.Validate(comma), i => i.Code == "number" && i.Message.Contains("718,2"));
+            Assert.Contains(ReportFormats.Frx.Validate(aggregate), i => i.Code == "aggregate" && i.IsError && i.Message.Contains("TotalType"));
+            Assert.Contains(ReportFormats.Frx.Validate(pages), i => i.Code == "total-pages" && i.Message.Contains("[TotalPages#]"));
+        }
+
         // ---- правки ----
 
         [Fact]
@@ -238,10 +290,10 @@ namespace FastReport
 
             var result = ReportPatch.Apply(Objects, Edits(
                 new { op = "element_replace", name = "Text2", xml = "<TextObject Name=\"Text2\" Width=\"500\" Height=\"28.35\" Text=\"Имя\"/>" },
-                new { op = "script_replace", find = "table.Columns.Add(\"Size\", typeof(long));", with = "table.Columns.Add(\"Size\", typeof(long));\n      table.Columns.Add(\"Author\", typeof(string));" }), log);
+                new { op = "script_replace", find = "_table.Columns.Add(\"Size\", typeof(long));", with = "_table.Columns.Add(\"Size\", typeof(long));\n      _table.Columns.Add(\"Author\", typeof(string));" }), log);
 
             Assert.Contains("Text=\"Имя\"", result);
-            Assert.Contains("table.Columns.Add(\"Author\", typeof(string));", ReportFormats.Frx.GetScript(result));
+            Assert.Contains("_table.Columns.Add(\"Author\", typeof(string));", ReportFormats.Frx.GetScript(result));
             Assert.Equal(2, log.Count);
         }
 
@@ -338,7 +390,7 @@ namespace FastReport
         public async Task Validation_through_the_tool_reports_frx_script_problems()
         {
             var (tools, gateway, _) = Create();
-            var bad = ReportFormats.Frx.SetScript(Objects, ReportFormats.Frx.GetScript(Objects).Replace("var table = ", "var s = $\"{1}\";\n      var table = "));
+            var bad = ReportFormats.Frx.SetScript(Objects, ReportFormats.Frx.GetScript(Objects).Replace("var accessKey = ", "var s = $\"{1}\";\n      var accessKey = "));
             gateway.AddFile(_report, "Плохой", "Плохой.frx", Encoding.UTF8.GetBytes(bad));
             var draft = (string)(await Call(tools, "open_report", Args(("id", _report.ToString()))))["draft"];
 

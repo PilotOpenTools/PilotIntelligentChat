@@ -93,7 +93,8 @@ namespace PilotIntelligentChat.Core.Tests
             var json = await Call(tools, "find_reports", Args(("samples", true)));
 
             var set = _store.Get((string)json["set"]);
-            Assert.Equal(15, set.Rows.Count);
+            Assert.Equal(15, set.Rows.Count(r => Cells.Text(r[1]) == "repx"));
+            Assert.Equal(3, set.Rows.Count(r => Cells.Text(r[1]) == "frx"));
             Assert.Contains(set.Rows, r => Cells.Text(r[0]) == "Отчет о чатах по проекту" && Cells.Text(r[1]) == "repx" && Cells.Text(r[2]).Contains("Project:RObject"));
         }
 

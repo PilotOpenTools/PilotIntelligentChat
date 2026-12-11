@@ -180,7 +180,7 @@ namespace PilotIntelligentChat.Core.Reports
             {
                 var p = new JObject { ["name"] = (string)page.Attribute("Name") };
                 Set(p, "paper", Paper(page));
-                if (string.Equals((string)page.Attribute("Landscape"), "true", StringComparison.OrdinalIgnoreCase))
+                if (PaperSize(page, out var paperWidth, out var paperHeight) && paperWidth > paperHeight)
                     p["landscape"] = true;
                 p["bands"] = new JArray(page.Elements().Where(IsBand).Select(b => Band(b, budget)));
                 pages.Add(p);
@@ -266,6 +266,21 @@ namespace PilotIntelligentChat.Core.Reports
             return (width ?? "210") + "x" + (height ?? "297") + " мм";
         }
 
+        /// <summary>Размер листа в мм (по умолчанию A4 книжный). Ориентацию FastReport берёт только из PaperWidth и PaperHeight: Landscape=true при 210x297 даёт книжный лист.</summary>
+        private static bool PaperSize(XElement page, out double width, out double height)
+        {
+            width = 210;
+            height = 297;
+            var w = (string)page.Attribute("PaperWidth");
+            var h = (string)page.Attribute("PaperHeight");
+            var ok = true;
+            if (w != null && !double.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out width))
+                ok = false;
+            if (h != null && !double.TryParse(h, NumberStyles.Float, CultureInfo.InvariantCulture, out height))
+                ok = false;
+            return ok;
+        }
+
         private static IEnumerable<string> RegisteredNames(string masked, string script)
         {
             // имя в кавычках маскировано, поэтому ищем по исходному тексту, а комментарии отсекаем через позиции в маске
@@ -347,6 +362,7 @@ namespace PilotIntelligentChat.Core.Reports
             var masked = CSharp4Scanner.Mask(script, new List<ScriptIssue>());
             CheckScript(root, script, masked, issues);
             CheckData(root, pages, dictionaryItems, sources, sourceNames, script, masked, issues);
+            CheckLayout(pages, issues);
             CheckExpressions(root, sources, issues);
 
             if (!dictionaryItems.Any(p => p.Name.LocalName == "Parameter" && (string)p.Attribute("Name") == SourceTypesParameter))
@@ -418,6 +434,37 @@ namespace PilotIntelligentChat.Core.Reports
                 var evaluator = (string)total.Attribute("Evaluator");
                 if (evaluator != null && !pages.SelectMany(p => p.Descendants()).Any(e => (string)e.Attribute("Name") == evaluator))
                     issues.Add(new ReportIssue("warning", "total", "Итог " + (string)total.Attribute("Name") + ": полосы Evaluator=\"" + evaluator + "\" в отчёте нет.", LineOf(total)));
+            }
+        }
+
+        private static readonly string[] SizeAttributes = { "Left", "Top", "Width", "Height", "PaperWidth", "PaperHeight" };
+
+        /// <summary>Молчаливые ошибки FastReport: клиент их не показывает, отчёт просто получается неверным (проверено построением отчётов в клиентской сборке FastReport).</summary>
+        private static void CheckLayout(List<XElement> pages, List<ReportIssue> issues)
+        {
+            foreach (var page in pages)
+            {
+                if (string.Equals((string)page.Attribute("Landscape"), "true", StringComparison.OrdinalIgnoreCase) && PaperSize(page, out var width, out var height) && width <= height)
+                    issues.Add(new ReportIssue("warning", "orientation", "У страницы " + (string)page.Attribute("Name") + " Landscape=\"true\", но PaperWidth=" + width.ToString(CultureInfo.InvariantCulture) + " меньше PaperHeight=" + height.ToString(CultureInfo.InvariantCulture) +
+                        ": лист останется книжным. Ориентацию задают размеры: для альбомной A4 PaperWidth=\"297\" PaperHeight=\"210\".", LineOf(page)));
+                foreach (var element in new[] { page }.Concat(page.Descendants()))
+                {
+                    foreach (var name in SizeAttributes)
+                    {
+                        var value = (string)element.Attribute(name);
+                        if (value != null && Regex.IsMatch(value, "^-?\\d+,\\d+$"))
+                            issues.Add(new ReportIssue("warning", "number", "У «" + ((string)element.Attribute("Name") ?? element.Name.LocalName) + "» " + name + "=\"" + value + "\": дробная часть через точку (37.8), с запятой FastReport читает без ошибки, но размеры получаются неверными.", LineOf(element)));
+                    }
+                    var text = (string)element.Attribute("Text");
+                    if (text == null)
+                        continue;
+                    var name2 = (string)element.Attribute("Name");
+                    var aggregate = Regex.Match(text, "\\[\\s*(Count|Sum|Avg|Min|Max)\\s*\\(");
+                    if (aggregate.Success)
+                        issues.Add(new ReportIssue("error", "aggregate", "В объекте «" + name2 + "» агрегат " + aggregate.Groups[1].Value + "(...) в выражении: в FastReport такой функции нет (ошибка компиляции CS0103). Объяви в Dictionary <Total Name=\"Итог1\" TotalType=\"" + aggregate.Groups[1].Value + "\" Expression=\"[Источник.Колонка]\" Evaluator=\"Data1\"/> и пиши [Итог1].", LineOf(element)));
+                    if (Regex.IsMatch(text, "\\[TotalPages\\]"))
+                        issues.Add(new ReportIssue("warning", "total-pages", "В объекте «" + name2 + "» [TotalPages] без решётки выводит 0: пиши [TotalPages#] (и [Page#] для номера страницы).", LineOf(element)));
+                }
             }
         }
 
