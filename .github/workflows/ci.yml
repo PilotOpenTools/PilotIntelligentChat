@@ -65,6 +65,12 @@ jobs:
           path: package-contracts/*.nupkg
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ExampleChatModule
+          path: samples/ExampleChatModule/bin/Release/net48/ExampleChatModule.ext2.dll
+          if-no-files-found: error
+
       - name: Пакет модуля
         shell: pwsh
         run: |
