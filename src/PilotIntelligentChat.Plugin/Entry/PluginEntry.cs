@@ -4,6 +4,7 @@ using Ascon.Pilot.SDK.Menu;
 using Ascon.Pilot.SDK.Toolbar;
 using NetIntelligentChat.Wpf;
 using PilotIntelligentChat.Plugin.Hosting;
+using PilotIntelligentChat.Plugin.Pilot;
 
 namespace PilotIntelligentChat.Plugin.Entry
 {
@@ -18,9 +19,14 @@ namespace PilotIntelligentChat.Plugin.Entry
             [Import(AllowDefault = true)] IObjectModifier modifier,
             [Import(AllowDefault = true)] IClientInfo clientInfo,
             [Import(AllowDefault = true)] IPilotDialogService dialogs,
-            [Import(AllowDefault = true)] IFileProvider files)
+            [Import(AllowDefault = true)] IFileProvider files,
+            [Import(AllowDefault = true)] ITaskModifier taskModifier,
+            [Import(AllowDefault = true)] IMessagesRepository messages,
+            [Import(AllowDefault = true)] IMessageBuilder messageBuilder,
+            [Import(AllowDefault = true)] IPersonalSettings personalSettings)
         {
-            PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo, dialogs, files);
+            var extra = new PilotServices { Tasks = taskModifier, Messages = messages, MessageBuilder = messageBuilder, Settings = personalSettings };
+            PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo, dialogs, files, extra);
         }
 
         public void Build(IMenuBuilder builder, MainViewContext context)

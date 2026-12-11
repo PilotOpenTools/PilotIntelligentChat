@@ -68,6 +68,13 @@ namespace PilotIntelligentChat.Core.Pilot
         public string Modified { get; set; }
         public string ModifiedBy { get; set; }
         public string State { get; set; }
+
+        /// <summary>Кто заблокировал файлы объекта (пусто, если не заблокирован).</summary>
+        public string LockedBy { get; set; }
+
+        /// <summary>Подписчики на уведомления об изменениях объекта (не больше 20, остальное счётчиком).</summary>
+        public string[] Subscribers { get; set; }
+
         public string Sync { get; set; }
         public IDictionary<string, object> Attributes { get; set; }
         public FileInfoDto[] Files { get; set; }
@@ -500,6 +507,17 @@ namespace PilotIntelligentChat.Core.Pilot
         public bool Restore { get; set; }
         public bool? Secret { get; set; }
 
+        /// <summary>true: заблокировать файлы для правки, false: снять блокировку.</summary>
+        public bool? Lock { get; set; }
+
+        /// <summary>true: заморозить объект, false: разморозить.</summary>
+        public bool? Freeze { get; set; }
+
+        /// <summary>Подписать на уведомления: логины, id пользователей или «me».</summary>
+        public string[] Subscribe { get; set; } = new string[0];
+
+        public string[] Unsubscribe { get; set; } = new string[0];
+
         /// <summary>Объекты с ошибкой в значениях пропустить, а не отменять всё.</summary>
         public bool SkipInvalid { get; set; }
     }
@@ -543,6 +561,148 @@ namespace PilotIntelligentChat.Core.Pilot
         public string[] Remove { get; set; } = new string[0];
 
         public bool RemoveAll { get; set; }
+    }
+
+
+    public sealed class LinkPair
+    {
+        public Guid From { get; set; }
+        public Guid To { get; set; }
+    }
+
+    /// <summary>Создать или удалить двусторонние связи между парами объектов.</summary>
+    public sealed class LinksRequest
+    {
+        public List<LinkPair> Pairs { get; set; } = new List<LinkPair>();
+
+        /// <summary>Custom (по умолчанию), SourceFiles, TaskAttachments, TaskInitiatorAttachments, MessageAttachments.</summary>
+        public string Type { get; set; }
+
+        public string Name { get; set; }
+
+        /// <summary>Удалить связи (по паре; тип и имя, если заданы, сужают отбор), а не создать.</summary>
+        public bool Remove { get; set; }
+    }
+
+    /// <summary>Запрос подписи на файл объектов у должности.</summary>
+    public sealed class SignatureRequestRequest
+    {
+        public Guid[] Ids { get; set; } = new Guid[0];
+
+        /// <summary>Название или id должности подписанта.</summary>
+        public string Who { get; set; }
+
+        public string Role { get; set; }
+
+        /// <summary>Имя файла; пусто: первый файл актуальной версии.</summary>
+        public string File { get; set; }
+    }
+
+    public sealed class TaskQuery
+    {
+        public string Text { get; set; }
+
+        /// <summary>Логин, имя или id исполнителя; «me» — текущий пользователь.</summary>
+        public string Executor { get; set; }
+
+        public string Initiator { get; set; }
+
+        /// <summary>Assigned, InProgress, Revoked, OnValidation, Completed.</summary>
+        public string State { get; set; }
+
+        public string Tag { get; set; }
+        public DateTime? DeadlineFrom { get; set; }
+        public DateTime? DeadlineTo { get; set; }
+        public DateTime? CreatedFrom { get; set; }
+        public DateTime? CreatedTo { get; set; }
+
+        /// <summary>Только задания с этим вложением.</summary>
+        public Guid? Attached { get; set; }
+
+        public int Max { get; set; } = 50;
+    }
+
+    public sealed class NewTaskRequest
+    {
+        public string Title { get; set; }
+        public string Description { get; set; }
+
+        /// <summary>Должности или пользователи исполнителей: по заданию каждому.</summary>
+        public string[] Executors { get; set; } = new string[0];
+
+        public DateTime? Deadline { get; set; }
+        public Guid[] Attachments { get; set; } = new Guid[0];
+
+        /// <summary>Task, Agreement или Acquaintance.</summary>
+        public string Kind { get; set; }
+
+        public string[] Auditors { get; set; } = new string[0];
+        public string[] Tags { get; set; } = new string[0];
+    }
+
+    public sealed class StageRequest
+    {
+        public string[] Executors { get; set; } = new string[0];
+        public string Kind { get; set; }
+    }
+
+    public sealed class NewWorkflowRequest
+    {
+        public string Title { get; set; }
+        public string Description { get; set; }
+        public Guid[] Attachments { get; set; } = new Guid[0];
+        public List<StageRequest> Stages { get; set; } = new List<StageRequest>();
+    }
+
+    public sealed class ChatQuery
+    {
+        public string Text { get; set; }
+
+        /// <summary>personal, group или object.</summary>
+        public string Kind { get; set; }
+
+        /// <summary>Только чаты с этим участником (логин, имя, id).</summary>
+        public string Member { get; set; }
+
+        /// <summary>Только чаты, связанные с этим объектом.</summary>
+        public Guid? Object { get; set; }
+
+        public int Max { get; set; } = 30;
+    }
+
+    public sealed class ChatMessagesQuery
+    {
+        /// <summary>Пусто: искать по последним чатам пользователя (нужен Text).</summary>
+        public Guid? ChatId { get; set; }
+
+        public string Text { get; set; }
+        public DateTime? From { get; set; }
+        public DateTime? To { get; set; }
+        public int Max { get; set; } = 50;
+
+        /// <summary>Вместо сообщений вернуть участников чата.</summary>
+        public bool Members { get; set; }
+    }
+
+    /// <summary>Сообщение в существующий чат или новый чат с первым сообщением.</summary>
+    public sealed class ChatSendRequest
+    {
+        public Guid? ChatId { get; set; }
+        public string Text { get; set; }
+
+        /// <summary>Id сообщения, на которое отвечаем: цитата в тексте (ответ-ветка недоступна в SDK).</summary>
+        public Guid? ReplyTo { get; set; }
+
+        public string NewName { get; set; }
+        public string NewDescription { get; set; }
+
+        /// <summary>group (по умолчанию), personal или object.</summary>
+        public string NewKind { get; set; }
+
+        public string[] Members { get; set; } = new string[0];
+
+        /// <summary>Объекты Pilot, к которым привязать новый чат или приложить к сообщению.</summary>
+        public Guid[] Objects { get; set; } = new Guid[0];
     }
 
     /// <summary>
@@ -632,5 +792,25 @@ namespace PilotIntelligentChat.Core.Pilot
         Task<WritePlan> PlanBulkCreateAsync(BulkCreateRequest request, CancellationToken cancellation);
         Task<WritePlan> PlanEditAccessAsync(AccessRequest request, CancellationToken cancellation);
         Task<PilotTable> GetRelationsAsync(Guid id, CancellationToken cancellation);
+
+        // ---- права, связи, подписи ----
+
+        /// <summary>Эффективный уровень доступа к объекту у пользователя или должности (логин, имя, id): по строке на должность.</summary>
+        Task<PilotTable> GetEffectiveAccessAsync(Guid id, string who, CancellationToken cancellation);
+
+        Task<WritePlan> PlanEditLinksAsync(LinksRequest request, CancellationToken cancellation);
+        Task<WritePlan> PlanRequestSignaturesAsync(SignatureRequestRequest request, CancellationToken cancellation);
+
+        // ---- задания, чаты, настройки ----
+
+        Task<PilotTable> FindTasksAsync(TaskQuery query, CancellationToken cancellation);
+        Task<WritePlan> PlanCreateTasksAsync(NewTaskRequest request, CancellationToken cancellation);
+        Task<WritePlan> PlanCreateWorkflowAsync(NewWorkflowRequest request, CancellationToken cancellation);
+        Task<PilotTable> GetChatsAsync(ChatQuery query, CancellationToken cancellation);
+        Task<PilotTable> GetChatMessagesAsync(ChatMessagesQuery query, CancellationToken cancellation);
+        Task<WritePlan> PlanChatSendAsync(ChatSendRequest request, CancellationToken cancellation);
+
+        /// <summary>Настройки пользователя и общие: по ключу или все известные ключи клиента. Значения обрезаются.</summary>
+        Task<PilotTable> GetSettingsAsync(string key, CancellationToken cancellation);
     }
 }

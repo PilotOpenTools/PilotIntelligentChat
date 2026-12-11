@@ -32,11 +32,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private readonly Dispatcher _ui;
         private readonly SelectionState _selection;
         private readonly Action<string, object> _log;
+        private readonly PilotServices _extra;
 
         public PilotGateway(IObjectsRepository repository, ISearchService search, IObjectModifier modifier, ITabServiceProvider tabs,
             Dispatcher ui, SelectionState selection, Action<string, object> log,
-            IFileProvider files = null, IPilotDialogService dialogs = null, IClientInfo clientInfo = null)
+            IFileProvider files = null, IPilotDialogService dialogs = null, IClientInfo clientInfo = null, PilotServices extra = null)
         {
+            _extra = extra ?? new PilotServices();
             _files = files;
             _dialogs = dialogs;
             _clientInfo = clientInfo;
@@ -202,6 +204,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return await ApplySaveReportAsync(report).ConfigureAwait(false);
                 case RemarkPlan remarks:
                     return await ApplyAddRemarksAsync(remarks).ConfigureAwait(false);
+                case LinksPlan links:
+                    return await ApplyEditLinksAsync(links).ConfigureAwait(false);
+                case SignaturePlan signatures:
+                    return await ApplyRequestSignaturesAsync(signatures).ConfigureAwait(false);
+                case TaskPlan tasks:
+                    return await ApplyCreateTasksAsync(tasks).ConfigureAwait(false);
+                case WorkflowPlan workflow:
+                    return await ApplyCreateWorkflowAsync(workflow).ConfigureAwait(false);
+                case ChatPlan chat:
+                    return await ApplyChatSendAsync(chat).ConfigureAwait(false);
                 default:
                     throw new PilotToolException("Неизвестный план записи");
             }
@@ -366,7 +378,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 ? new ObjectBrief { Id = o.Id, Missing = true }
                 : new ObjectBrief { Id = o.Id, Name = o.DisplayName, Type = o.Type?.Name, TypeTitle = o.Type?.Title };
 
-        private static ObjectDetails Describe(IDataObject o) => new ObjectDetails
+        private ObjectDetails Describe(IDataObject o) => new ObjectDetails
         {
             Id = o.Id,
             Name = o.DisplayName,
@@ -379,6 +391,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
             Modified = o.ModifiedDate?.ToString("s"),
             ModifiedBy = o.ModifiedBy?.DisplayName,
             State = o.ObjectStateInfo?.State.ToString(),
+            LockedBy = o.ObjectStateInfo != null && (o.ObjectStateInfo.State == ObjectState.LockRequested || o.ObjectStateInfo.State == ObjectState.LockAccepted) ? PersonLabel(o.ObjectStateInfo.PersonId) : null,
+            Subscribers = o.Subscribers != null && o.Subscribers.Count > 0 ? SubscriberNames(o.Subscribers) : null,
             Sync = o.SynchronizationState.ToString(),
             Attributes = o.Attributes.ToDictionary(kv => kv.Key, kv => Normalize(kv.Value)),
             Files = o.Files.Select(f => new FileInfoDto { Name = f.Name, Size = f.Size, Md5 = f.Md5 }).ToArray(),

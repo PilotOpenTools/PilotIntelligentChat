@@ -247,6 +247,85 @@ namespace PilotIntelligentChat.Core.Tests
             return Task.FromResult(new WritePlan { Title = "Изменить права", Lines = new[] { "Объектов: " + request.Ids.Length }, State = request });
         }
 
+
+        // ---- права, связи, подписи, задания, чаты, настройки ----
+
+        public LinksRequest LastLinks { get; private set; }
+        public SignatureRequestRequest LastSignatures { get; private set; }
+        public TaskQuery LastTaskQuery { get; private set; }
+        public NewTaskRequest LastNewTask { get; private set; }
+        public NewWorkflowRequest LastNewWorkflow { get; private set; }
+        public ChatQuery LastChatQuery { get; private set; }
+        public ChatMessagesQuery LastChatMessages { get; private set; }
+        public ChatSendRequest LastChatSend { get; private set; }
+        public string LastWho { get; private set; }
+        public string LastSettingsKey { get; private set; }
+
+        public Task<PilotTable> GetEffectiveAccessAsync(Guid id, string who, CancellationToken c)
+        {
+            LastWho = who;
+            return Batch("effective", "effective:" + id + ":" + who);
+        }
+
+        public Task<WritePlan> PlanEditLinksAsync(LinksRequest request, CancellationToken c)
+        {
+            LastLinks = request;
+            Calls.Add("plan_links:" + request.Pairs.Count + ":" + request.Remove);
+            return Task.FromResult(new WritePlan { Title = "Связи", Lines = new[] { "Пар: " + request.Pairs.Count }, State = request });
+        }
+
+        public Task<WritePlan> PlanRequestSignaturesAsync(SignatureRequestRequest request, CancellationToken c)
+        {
+            LastSignatures = request;
+            Calls.Add("plan_signatures:" + request.Ids.Length);
+            return Task.FromResult(new WritePlan { Title = "Подписи", Lines = new[] { request.Who + ": " + request.Role }, State = request });
+        }
+
+        public Task<PilotTable> FindTasksAsync(TaskQuery query, CancellationToken c)
+        {
+            LastTaskQuery = query;
+            return Batch("tasks", "find_tasks:" + query.Max);
+        }
+
+        public Task<WritePlan> PlanCreateTasksAsync(NewTaskRequest request, CancellationToken c)
+        {
+            LastNewTask = request;
+            Calls.Add("plan_task:" + request.Executors.Length);
+            return Task.FromResult(new WritePlan { Title = "Задание", Lines = new[] { request.Title }, State = request });
+        }
+
+        public Task<WritePlan> PlanCreateWorkflowAsync(NewWorkflowRequest request, CancellationToken c)
+        {
+            LastNewWorkflow = request;
+            Calls.Add("plan_workflow:" + request.Stages.Count);
+            return Task.FromResult(new WritePlan { Title = "Процесс", Lines = new[] { request.Title }, State = request });
+        }
+
+        public Task<PilotTable> GetChatsAsync(ChatQuery query, CancellationToken c)
+        {
+            LastChatQuery = query;
+            return Batch("chats", "chats:" + query.Max);
+        }
+
+        public Task<PilotTable> GetChatMessagesAsync(ChatMessagesQuery query, CancellationToken c)
+        {
+            LastChatMessages = query;
+            return Batch("messages", "chat_messages:" + query.ChatId);
+        }
+
+        public Task<WritePlan> PlanChatSendAsync(ChatSendRequest request, CancellationToken c)
+        {
+            LastChatSend = request;
+            Calls.Add("plan_chat_send:" + request.ChatId);
+            return Task.FromResult(new WritePlan { Title = "Сообщение", Lines = new[] { request.Text ?? request.NewName }, State = request });
+        }
+
+        public Task<PilotTable> GetSettingsAsync(string key, CancellationToken c)
+        {
+            LastSettingsKey = key;
+            return Batch("settings", "settings:" + key);
+        }
+
         // ---- файлы ----
 
         public sealed class FakeFile

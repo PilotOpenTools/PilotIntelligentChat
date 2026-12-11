@@ -166,6 +166,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public bool Restore;
             public Guid RestoreParent;
             public bool? Secret;
+            public bool? Lock;
+            public bool? Freeze;
+            public readonly List<int> AddSubscribers = new List<int>();
+            public readonly List<int> RemoveSubscribers = new List<int>();
             public readonly List<string> Diff = new List<string>();
         }
 
@@ -189,6 +193,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var problems = new List<string>();
                 var unchanged = 0;
                 Guid? stateId = string.IsNullOrWhiteSpace(request.State) ? (Guid?)null : FindUserState(request.State);
+                var subscribe = (request.Subscribe ?? new string[0]).Select(ResolvePersonId).Distinct().ToArray();
+                var unsubscribe = (request.Unsubscribe ?? new string[0]).Select(ResolvePersonId).Distinct().ToArray();
 
                 foreach (var id in request.Ids)
                 {
@@ -287,6 +293,49 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         item.Diff.Add(request.Secret.Value ? "сделать секретным" : "открыть права родителя");
                     }
 
+                    var objectState = o.ObjectStateInfo?.State ?? ObjectState.Alive;
+                    var isLocked = objectState == ObjectState.LockRequested || objectState == ObjectState.LockAccepted;
+                    if (request.Lock == true && objectState == ObjectState.Alive)
+                    {
+                        item.Lock = true;
+                        item.Diff.Add("заблокировать для правки");
+                    }
+                    else if (request.Lock == true && !isLocked)
+                    {
+                        problems.Add(label + ": блокировать можно только живой объект, сейчас " + objectState);
+                        continue;
+                    }
+                    else if (request.Lock == false && isLocked)
+                    {
+                        item.Lock = false;
+                        item.Diff.Add("снять блокировку");
+                    }
+                    if (request.Freeze == true && objectState == ObjectState.Alive)
+                    {
+                        item.Freeze = true;
+                        item.Diff.Add("заморозить");
+                    }
+                    else if (request.Freeze == true && objectState != ObjectState.Frozen)
+                    {
+                        problems.Add(label + ": замораживать можно только живой объект, сейчас " + objectState);
+                        continue;
+                    }
+                    else if (request.Freeze == false && objectState == ObjectState.Frozen)
+                    {
+                        item.Freeze = false;
+                        item.Diff.Add("разморозить");
+                    }
+                    foreach (var person in subscribe.Where(p => !o.Subscribers.Contains(p)))
+                    {
+                        item.AddSubscribers.Add(person);
+                        item.Diff.Add("подписать " + PersonName(person));
+                    }
+                    foreach (var person in unsubscribe.Where(p => o.Subscribers.Contains(p)))
+                    {
+                        item.RemoveSubscribers.Add(person);
+                        item.Diff.Add("отписать " + PersonName(person));
+                    }
+
                     if (item.Diff.Count == 0)
                     {
                         unchanged++;
@@ -353,9 +402,17 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             if (item.Restore)
                 modifier.Restore(item.Id, item.RestoreParent);
-            if (item.Sets.Count > 0 || item.StateId != null || item.Secret != null)
+            if (item.Sets.Count > 0 || item.StateId != null || item.Secret != null || item.Lock != null || item.AddSubscribers.Count > 0 || item.RemoveSubscribers.Count > 0)
             {
                 var builder = modifier.EditById(item.Id);
+                if (item.Lock == true)
+                    builder.Lock();
+                else if (item.Lock == false)
+                    builder.Unlock();
+                foreach (var person in item.AddSubscribers)
+                    builder.AddSubscriber(person);
+                foreach (var person in item.RemoveSubscribers)
+                    builder.RemoveSubscriber(person);
                 foreach (var pair in item.Sets)
                     SetValue(builder, pair.Key.Name, pair.Value);
                 if (item.StateId != null)
@@ -365,6 +422,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 else if (item.Secret == false)
                     builder.MakePublic();
             }
+            if (item.Freeze != null)
+                modifier.ChangeState(item.Object, item.Freeze.Value ? ObjectState.Frozen : ObjectState.Alive);
             if (item.MoveTo != null)
                 modifier.MoveById(item.Id, item.MoveTo.Value);
             if (item.Delete)
@@ -389,6 +448,17 @@ namespace PilotIntelligentChat.Plugin.Pilot
             if (item.Restore && InBin(o))
                 return false;
             if (item.Secret != null && o.IsSecret != item.Secret.Value)
+                return false;
+            var current = o.ObjectStateInfo?.State ?? ObjectState.Alive;
+            if (item.Lock == true && current != ObjectState.LockRequested && current != ObjectState.LockAccepted)
+                return false;
+            if (item.Lock == false && (current == ObjectState.LockRequested || current == ObjectState.LockAccepted))
+                return false;
+            if (item.Freeze == true && current != ObjectState.Frozen)
+                return false;
+            if (item.Freeze == false && current == ObjectState.Frozen)
+                return false;
+            if (item.AddSubscribers.Any(p => !o.Subscribers.Contains(p)) || item.RemoveSubscribers.Any(p => o.Subscribers.Contains(p)))
                 return false;
             return true;
         }

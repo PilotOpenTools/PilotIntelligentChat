@@ -185,22 +185,30 @@ namespace PilotIntelligentChat.Core.Tests
         public void Tool_descriptions_stay_small_enough_for_model_context()
         {
             // Каждый вызов модели несёт описания всех видимых инструментов. Размер считаем по группам: пользователь включает только нужные,
-            // поэтому у каждой группы свой предел, а общий предел показывает цену «включено всё».
+            // поэтому у каждой группы свой предел, общий предел включённых по умолчанию групп показывает цену обычной работы,
+            // а предел «всё» — цену включённых вообще всех групп.
             var (readOnly, _, _, _) = Create(WriteMode.ReadOnly);
             var (readWrite, _, _, _) = Create(WriteMode.ReadWrite);
+            var groups = new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports, PilotToolGroups.Client, PilotToolGroups.Work };
+            var defaults = PilotToolGroups.Declared.Where(g => g.EnabledByDefault).Select(g => g.Id).ToHashSet();
 
-            int Size(PilotTools tools, string group = null) =>
-                tools.ListTools().Where(t => group == null || tools.GroupOf(t.Name) == group).Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
+            int Size(PilotTools tools, Func<string, bool> inGroup = null) =>
+                tools.ListTools().Where(t => inGroup == null || inGroup(tools.GroupOf(t.Name))).Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
 
-            var read = Size(readOnly);
+            var read = Size(readOnly, defaults.Contains);
+            var usual = Size(readWrite, defaults.Contains);
             var all = Size(readWrite);
             var biggest = string.Join(", ", readWrite.ListTools().Select(t => new { t.Name, Size = t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length }).OrderByDescending(t => t.Size).Take(12).Select(t => t.Name + "=" + t.Size));
-            var breakdown = "самые крупные: " + biggest + "; " + string.Join(", ", new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports, PilotToolGroups.Client }.Select(g => g + "=" + Size(readWrite, g)));
+            var breakdown = "самые крупные: " + biggest + "; " + string.Join(", ", groups.Select(g => g + "=" + Size(readWrite, x => x == g)));
 
-            Assert.True(read < 22000, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
-            Assert.True(all < 32000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
-            foreach (var group in new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports, PilotToolGroups.Client })
-                Assert.True(Size(readWrite, group) < (group == PilotToolGroups.Read ? 10000 : 7000), "Группа «" + group + "» стала слишком большой: " + Size(readWrite, group) + " символов. По группам: " + breakdown);
+            Assert.True(read < 22000, "Описание инструментов чтения (группы по умолчанию) выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(usual < 35000, "Описание инструментов включённых по умолчанию групп выросло до " + usual + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(all < 42000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
+            foreach (var group in groups)
+            {
+                var limit = group == PilotToolGroups.Read ? 10000 : group == PilotToolGroups.Edit || group == PilotToolGroups.Work ? 8000 : 7000;
+                Assert.True(Size(readWrite, x => x == group) < limit, "Группа «" + group + "» стала слишком большой: " + Size(readWrite, x => x == group) + " символов. По группам: " + breakdown);
+            }
         }
     }
 

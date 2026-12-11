@@ -30,7 +30,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 SearchSchema(), SearchObjectsAsync);
 
             yield return ReadTool(g, "get_object",
-                "Объект по id: тип, атрибуты, родитель, файлы (с md5), состояние. include добавляет разделы одним вызовом: path, children, relations, access, history.",
+                "Объект по id: тип, атрибуты, родитель, файлы (с md5), состояние, блокировка, подписчики. include добавляет разделы одним вызовом: path, children, relations, access, history.",
                 Schema(new JObject { ["id"] = Str("GUID объекта"), ["include"] = StrList("path, children, relations, access, history") }, "id"),
                 GetObjectAsync);
 
@@ -93,9 +93,15 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(history), GetHistoryAsync);
 
             yield return ReadTool(g, "get_access",
-                "Права на объект: кому какой уровень доступа, разрешено или запрещено, наследование, срок. Объект может быть секретным.",
-                Schema(new JObject { ["id"] = Str("GUID объекта") }, "id"),
-                async (args, ct) => TableResult(await _gateway.GetAccessAsync(GuidArg(args, "id"), ct).ConfigureAwait(false), "Права", 50));
+                "Права на объект: кому какой уровень доступа, разрешено или запрещено, наследование, срок. Объект может быть секретным. who: итоговый уровень пользователя или должности (логин, имя, id) с учётом наследования.",
+                Schema(new JObject { ["id"] = Str("GUID объекта"), ["who"] = Str("Пользователь или должность; пусто: записи прав") }, "id"),
+                async (args, ct) =>
+                {
+                    var who = Optional(args, "who");
+                    return who != null
+                        ? TableResult(await _gateway.GetEffectiveAccessAsync(GuidArg(args, "id"), who, ct).ConfigureAwait(false), "Итоговые права", 50)
+                        : TableResult(await _gateway.GetAccessAsync(GuidArg(args, "id"), ct).ConfigureAwait(false), "Права", 50);
+                });
 
             yield return ReadTool(g, "get_relations",
                 "Связи объекта с другими объектами: имя связи, вид, цель (с названием). Нужен для вопросов «на что ссылается» и «что приложено».",

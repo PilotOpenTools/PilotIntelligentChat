@@ -52,6 +52,7 @@ namespace PilotIntelligentChat.Core.Pilot
             entries.AddRange(ReportsEntries());
             entries.AddRange(ClientEntries());
             entries.AddRange(EditEntries());
+            entries.AddRange(WorkEntries());
             _entries = entries;
             _all = entries.Select(e => e.Definition).ToList();
             _mode.Changed += (s, e) => ToolsChanged?.Invoke(this, EventArgs.Empty);

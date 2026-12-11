@@ -19,20 +19,24 @@ namespace PilotIntelligentChat.Core.Pilot
             var edit = new JObject
             {
                 ["values"] = new JObject { ["type"] = "object", ["description"] = "Атрибут: значение, одно для всех объектов", ["additionalProperties"] = new JObject { ["type"] = "string" } },
-                ["fromColumns"] = new JObject { ["type"] = "object", ["description"] = "Атрибут: колонка набора со своим значением у каждого объекта (пустая ячейка: не менять). Нужен set", ["additionalProperties"] = new JObject { ["type"] = "string" } },
+                ["fromColumns"] = new JObject { ["type"] = "object", ["description"] = "Атрибут: колонка набора со своим значением у каждого (пусто: не менять). Нужен set", ["additionalProperties"] = new JObject { ["type"] = "string" } },
                 ["idColumn"] = Str("Колонка набора с id объектов, по умолчанию id"),
                 ["state"] = Str("Новое состояние (get_workflow_states)"),
                 ["moveTo"] = Str("GUID новой папки"),
                 ["delete"] = Flag("Отправить в корзину"),
                 ["restore"] = Flag("Вернуть из корзины в прежнюю папку"),
                 ["secret"] = Flag("true: сделать секретными, false: открыть права родителя"),
+                ["lock"] = Flag("true: заблокировать для правки, false: снять"),
+                ["freeze"] = Flag("true: заморозить, false: разморозить"),
+                ["subscribe"] = StrList("Подписать: логины, id или me"),
+                ["unsubscribe"] = StrList("Отписать"),
                 ["skipInvalid"] = Flag("Пропустить объекты с ошибкой в значении, остальные изменить"),
                 ["dryRun"] = Flag("Только показать, что изменится, без карточки и записи"),
             };
             AddObjectSelectors(edit);
             yield return WriteTool(g, "bulk_edit",
-                "Массово изменить до " + MaxBulkObjects + " объектов (ids или set): атрибуты (одинаковые values или из колонок набора fromColumns), состояние, перенос, корзина, секретность. " +
-                "Одна карточка подтверждения на всё действие, в ответе отчёт по каждому объекту. Сначала проверь через dryRun.",
+                "Массово изменить до " + MaxBulkObjects + " объектов (ids или set): атрибуты (values или fromColumns), состояние, перенос, корзина, секретность, блокировка, заморозка, подписки. " +
+                "Одна карточка на всё действие, отчёт по каждому объекту. Сначала dryRun.",
                 Schema(edit), BulkEditAsync);
 
             var create = new JObject
@@ -67,6 +71,33 @@ namespace PilotIntelligentChat.Core.Pilot
             yield return WriteTool(g, "edit_access",
                 "Права на объекты пачкой (ids или set, до " + MaxBulkObjects + "): выдать, убрать, очистить собственные записи. Одна карточка подтверждения. Смотреть права: get_access.",
                 Schema(access), EditAccessAsync);
+
+            var links = new JObject
+            {
+                ["to"] = StrList("GUID объектов для связи с каждым исходным"),
+                ["toColumn"] = Str("Вместо to: колонка набора с GUID второго объекта строки"),
+                ["idColumn"] = Str("Колонка с id исходных, по умолчанию id"),
+                ["type"] = Str("Custom (по умолчанию), SourceFiles, TaskAttachments…"),
+                ["name"] = Str("Имя связи"),
+                ["remove"] = Flag("Удалить связи пар (type, name сужают отбор)"),
+                ["dryRun"] = Flag("Только показать, что изменится"),
+            };
+            AddObjectSelectors(links);
+            yield return WriteTool(g, "edit_links",
+                "Связи (двусторонние): создать или удалить. Исходные (ids или set) × to, либо построчно через toColumn. До " + MaxBulkObjects + " пар, одна карточка. Смотреть: get_relations.",
+                Schema(links), EditLinksAsync);
+
+            yield return WriteTool(g, "request_signatures",
+                "Запросить подпись на файл актуальной версии документов (ids или set) у должности who (название или id). Одна карточка.",
+                Schema(new JObject
+                {
+                    ["ids"] = StrList("GUID документов"),
+                    ["set"] = Str("Набор результатов (sN) с колонкой id"),
+                    ["who"] = Str("Должность подписанта: название или id"),
+                    ["role"] = Str("Роль: Согласующий, Утверждающий…"),
+                    ["file"] = Str("Имя файла, по умолчанию первый"),
+                    ["dryRun"] = Flag("Только показать, что будет"),
+                }, "who", "role"), RequestSignaturesAsync);
         }
 
         private async Task<McpToolResult> BulkEditAsync(JObject args, CancellationToken ct)
@@ -90,19 +121,29 @@ namespace PilotIntelligentChat.Core.Pilot
             }
             if (args["secret"] != null && args["secret"].Type != JTokenType.Null)
                 request.Secret = Bool(args, "secret", false);
+            if (args["lock"] != null && args["lock"].Type != JTokenType.Null)
+                request.Lock = Bool(args, "lock", false);
+            if (args["freeze"] != null && args["freeze"].Type != JTokenType.Null)
+                request.Freeze = Bool(args, "freeze", false);
+            request.Subscribe = Strings(args, "subscribe");
+            request.Unsubscribe = Strings(args, "unsubscribe");
 
             var fromColumns = Attributes(args, "fromColumns");
             if (fromColumns.Count > 0)
                 request.PerObject = ValuesFromSet(args, fromColumns);
 
             var changes = request.Values.Count > 0 || request.PerObject != null || request.State != null || request.MoveTo != null
-                || request.Delete || request.Restore || request.Secret != null;
+                || request.Delete || request.Restore || request.Secret != null || request.Lock != null || request.Freeze != null
+                || request.Subscribe.Length > 0 || request.Unsubscribe.Length > 0;
             if (!changes)
-                throw new PilotToolException("Не задано, что менять: values, fromColumns, state, moveTo, delete, restore или secret.");
+                throw new PilotToolException("Не задано, что менять: values, fromColumns, state, moveTo, delete, restore, secret, lock, freeze, subscribe или unsubscribe.");
             if (request.Delete && request.Restore)
                 throw new PilotToolException("delete и restore вместе нельзя.");
-            if ((request.Delete || request.Restore) && (request.Values.Count > 0 || request.PerObject != null || request.State != null || request.MoveTo != null))
+            if ((request.Delete || request.Restore) && (request.Values.Count > 0 || request.PerObject != null || request.State != null || request.MoveTo != null
+                || request.Lock != null || request.Freeze != null || request.Subscribe.Length > 0 || request.Unsubscribe.Length > 0))
                 throw new PilotToolException("delete и restore выполняй отдельным вызовом, без других изменений.");
+            if (request.Lock != null && request.Freeze != null)
+                throw new PilotToolException("lock и freeze вместе нельзя: замороженный объект сначала размораживают.");
 
             return await WriteAsync(() => _gateway.PlanBulkEditAsync(request, ct), "bulk_edit", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
         }
@@ -211,6 +252,65 @@ namespace PilotIntelligentChat.Core.Pilot
                 throw new PilotToolException("Не задано, что менять: add, remove или removeAll.");
 
             return await WriteAsync(() => _gateway.PlanEditAccessAsync(request, ct), "edit_access", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
+        }
+
+        private async Task<McpToolResult> EditLinksAsync(JObject args, CancellationToken ct)
+        {
+            var sources = ObjectIds(args, MaxBulkObjects);
+            var request = new LinksRequest { Type = Optional(args, "type"), Name = Optional(args, "name"), Remove = Bool(args, "remove", false) };
+            var targets = Strings(args, "to");
+            var toColumn = Optional(args, "toColumn");
+
+            if (toColumn != null)
+            {
+                var setId = Optional(args, "set") ?? throw new PilotToolException("toColumn работает с набором: передай set.");
+                var store = DataSetScope.Current ?? throw new PilotToolException("Наборы результатов здесь недоступны.");
+                var set = store.Get(setId);
+                var idIndex = set.ColumnIndex(Optional(args, "idColumn") ?? "id");
+                var toIndex = set.ColumnIndex(toColumn);
+                foreach (var row in set.Rows)
+                {
+                    if (!Guid.TryParse(Cells.Text(row[idIndex]), out var from))
+                        continue;
+                    var text = Cells.Text(row[toIndex]);
+                    if (text.Length == 0)
+                        continue;
+                    if (!Guid.TryParse(text, out var to))
+                        throw new PilotToolException("В колонке " + toColumn + " не GUID: «" + text + "».");
+                    request.Pairs.Add(new LinkPair { From = from, To = to });
+                }
+            }
+            else
+            {
+                if (targets.Length == 0)
+                    throw new PilotToolException("Укажи, с чем связывать: to (GUID объектов) или toColumn (колонка набора).");
+                foreach (var raw in targets)
+                {
+                    if (!Guid.TryParse(raw, out var to))
+                        throw new PilotToolException("В to есть не GUID: «" + raw + "».");
+                    foreach (var from in sources)
+                        request.Pairs.Add(new LinkPair { From = from, To = to });
+                }
+            }
+
+            request.Pairs = request.Pairs.Where(p => p.From != p.To).GroupBy(p => p.From + ">" + p.To).Select(g => g.First()).ToList();
+            if (request.Pairs.Count == 0)
+                throw new PilotToolException("Нет пар для связи: объект нельзя связать с самим собой, пустой набор пар.");
+            if (request.Pairs.Count > MaxBulkObjects)
+                throw new PilotToolException("За один вызов не больше " + MaxBulkObjects + " пар, получилось " + request.Pairs.Count + ". Разбей набор (set_transform: limit и skip).");
+            return await WriteAsync(() => _gateway.PlanEditLinksAsync(request, ct), "edit_links", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
+        }
+
+        private async Task<McpToolResult> RequestSignaturesAsync(JObject args, CancellationToken ct)
+        {
+            var request = new SignatureRequestRequest
+            {
+                Ids = ObjectIds(args, MaxBulkObjects),
+                Who = Required(args, "who"),
+                Role = Required(args, "role"),
+                File = Optional(args, "file"),
+            };
+            return await WriteAsync(() => _gateway.PlanRequestSignaturesAsync(request, ct), "request_signatures", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
         }
 
         /// <summary>Значения атрибутов по строкам набора: id из колонки idColumn, значения из указанных колонок; пустая ячейка значит «не менять».</summary>

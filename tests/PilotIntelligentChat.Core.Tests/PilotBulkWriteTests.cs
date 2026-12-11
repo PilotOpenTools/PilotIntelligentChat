@@ -105,6 +105,141 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.False(gateway.LastEdit.PerObject[b].ContainsKey("Owner"));
         }
 
+        [Fact]
+        public async Task Bulk_edit_passes_lock_freeze_and_subscriptions_to_the_gateway()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.BulkApply = AllDone;
+
+            await Call(tools, "bulk_edit", new JObject { ["ids"] = new JArray(Ids(2)), ["lock"] = true, ["subscribe"] = new JArray("me", "ivanov"), ["unsubscribe"] = new JArray("petrov") });
+
+            Assert.True(gateway.LastEdit.Lock);
+            Assert.Null(gateway.LastEdit.Freeze);
+            Assert.Equal(new[] { "me", "ivanov" }, gateway.LastEdit.Subscribe);
+            Assert.Equal(new[] { "petrov" }, gateway.LastEdit.Unsubscribe);
+
+            await Call(tools, "bulk_edit", new JObject { ["ids"] = new JArray(Ids(2)), ["freeze"] = false });
+
+            Assert.False(gateway.LastEdit.Freeze);
+            Assert.Null(gateway.LastEdit.Lock);
+        }
+
+        [Theory]
+        [InlineData("{\"lock\":true,\"freeze\":true}", "lock и freeze вместе")]
+        [InlineData("{\"delete\":true,\"lock\":true}", "отдельным вызовом")]
+        [InlineData("{\"restore\":true,\"subscribe\":[\"me\"]}", "отдельным вызовом")]
+        public async Task Bulk_edit_refuses_conflicting_lock_freeze_and_delete_combinations(string extra, string expected)
+        {
+            var (tools, gateway, confirm) = Create();
+            var args = JObject.Parse(extra);
+            args["ids"] = new JArray(Ids(2));
+
+            var result = await tools.CallAsync("bulk_edit", args, CancellationToken.None);
+
+            Assert.True(result.IsError);
+            Assert.Contains(expected, result.Text);
+            Assert.Empty(confirm.Requests);
+            Assert.Null(gateway.LastEdit);
+        }
+
+        [Fact]
+        public async Task Edit_links_pairs_every_source_with_every_target_and_drops_self_links_and_duplicates()
+        {
+            var (tools, gateway, confirm) = Create();
+            gateway.BulkApply = AllDone;
+            var a = Guid.NewGuid();
+            var b = Guid.NewGuid();
+            var target = Guid.NewGuid();
+
+            await Call(tools, "edit_links", new JObject
+            {
+                ["ids"] = new JArray(a.ToString(), b.ToString(), target.ToString()),
+                ["to"] = new JArray(target.ToString()),
+                ["type"] = "Custom",
+                ["name"] = "см. также",
+            });
+
+            Assert.Single(confirm.Requests);
+            Assert.Equal(new[] { a, b }, gateway.LastLinks.Pairs.Select(p => p.From).ToArray());
+            Assert.All(gateway.LastLinks.Pairs, p => Assert.Equal(target, p.To));
+            Assert.Equal("см. также", gateway.LastLinks.Name);
+            Assert.False(gateway.LastLinks.Remove);
+            Assert.Contains("apply:LinksRequest", gateway.Calls);
+        }
+
+        [Fact]
+        public async Task Edit_links_takes_pairs_from_set_columns_and_can_remove()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.BulkApply = AllDone;
+            var a = Guid.NewGuid();
+            var b = Guid.NewGuid();
+            var x = Guid.NewGuid();
+            var store = new DataSetStore();
+            var set = store.Add(new[] { "id", "other" }, new[]
+            {
+                new object[] { a.ToString(), x.ToString() },
+                new object[] { b.ToString(), "" },
+            }, "пары", out _);
+
+            using (DataSetScope.Enter(store))
+                await Call(tools, "edit_links", new JObject { ["set"] = set.Id, ["toColumn"] = "other", ["remove"] = true });
+
+            Assert.Single(gateway.LastLinks.Pairs);
+            Assert.Equal(a, gateway.LastLinks.Pairs[0].From);
+            Assert.Equal(x, gateway.LastLinks.Pairs[0].To);
+            Assert.True(gateway.LastLinks.Remove);
+        }
+
+        [Theory]
+        [InlineData("{\"ids\":[\"00000000-0000-0000-0000-000000000001\"]}", "to")]
+        [InlineData("{\"ids\":[\"00000000-0000-0000-0000-000000000001\"],\"to\":[\"нет\"]}", "не GUID")]
+        [InlineData("{\"ids\":[\"00000000-0000-0000-0000-000000000001\"],\"to\":[\"00000000-0000-0000-0000-000000000001\"]}", "самим собой")]
+        [InlineData("{\"ids\":[\"00000000-0000-0000-0000-000000000001\"],\"toColumn\":\"x\"}", "передай set")]
+        public async Task Edit_links_rejects_unclear_requests_before_asking(string json, string expected)
+        {
+            var (tools, gateway, confirm) = Create();
+
+            var result = await tools.CallAsync("edit_links", JObject.Parse(json), CancellationToken.None);
+
+            Assert.True(result.IsError);
+            Assert.Contains(expected, result.Text);
+            Assert.Empty(confirm.Requests);
+            Assert.Null(gateway.LastLinks);
+        }
+
+        [Fact]
+        public async Task Request_signatures_needs_a_signer_and_a_role_and_asks_once()
+        {
+            var (tools, gateway, confirm) = Create();
+            gateway.BulkApply = AllDone;
+
+            var failed = await tools.CallAsync("request_signatures", new JObject { ["ids"] = new JArray(Ids(1)), ["who"] = "Главный инженер" }, CancellationToken.None);
+            Assert.True(failed.IsError);
+            Assert.Null(gateway.LastSignatures);
+
+            await Call(tools, "request_signatures", new JObject { ["ids"] = new JArray(Ids(3)), ["who"] = "Главный инженер", ["role"] = "Утверждающий", ["file"] = "акт.pdf" });
+
+            Assert.Single(confirm.Requests);
+            Assert.Equal(3, gateway.LastSignatures.Ids.Length);
+            Assert.Equal("Главный инженер", gateway.LastSignatures.Who);
+            Assert.Equal("Утверждающий", gateway.LastSignatures.Role);
+            Assert.Equal("акт.pdf", gateway.LastSignatures.File);
+        }
+
+        [Fact]
+        public void Links_and_signatures_are_write_tools_in_the_edit_group()
+        {
+            var (tools, _, _) = Create(WriteMode.ReadOnly);
+
+            foreach (var name in new[] { "edit_links", "request_signatures" })
+            {
+                Assert.DoesNotContain(tools.ListTools(), t => t.Name == name);
+                Assert.False(tools.AllTools.Single(t => t.Name == name).ReadOnly);
+                Assert.Equal(PilotToolGroups.Edit, tools.GroupOf(name));
+            }
+        }
+
         [Theory]
         [InlineData("{}", "Не задано, что менять")]
         [InlineData("{\"delete\":true,\"restore\":true}", "delete и restore вместе")]
