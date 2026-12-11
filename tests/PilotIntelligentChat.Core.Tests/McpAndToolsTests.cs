@@ -194,11 +194,12 @@ namespace PilotIntelligentChat.Core.Tests
 
             var read = Size(readOnly);
             var all = Size(readWrite);
-            var breakdown = string.Join(", ", new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports }.Select(g => g + "=" + Size(readWrite, g)));
+            var biggest = string.Join(", ", readWrite.ListTools().Select(t => new { t.Name, Size = t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length }).OrderByDescending(t => t.Size).Take(12).Select(t => t.Name + "=" + t.Size));
+            var breakdown = "самые крупные: " + biggest + "; " + string.Join(", ", new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports, PilotToolGroups.Client }.Select(g => g + "=" + Size(readWrite, g)));
 
-            Assert.True(read < 19500, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
-            Assert.True(all < 30000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
-            foreach (var group in new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports })
+            Assert.True(read < 22000, "Описание инструментов чтения выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(all < 32000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
+            foreach (var group in new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports, PilotToolGroups.Client })
                 Assert.True(Size(readWrite, group) < (group == PilotToolGroups.Read ? 10000 : 7000), "Группа «" + group + "» стала слишком большой: " + Size(readWrite, group) + " символов. По группам: " + breakdown);
         }
     }

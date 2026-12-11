@@ -380,8 +380,56 @@ namespace PilotIntelligentChat.Core.Tests
 
         public Task<ObjectBrief[]> GetPathAsync(Guid id, CancellationToken c) => Task.FromResult(new ObjectBrief[0]);
 
-        public Task<SelectionInfo> GetSelectionAsync(CancellationToken c) =>
-            Task.FromResult(new SelectionInfo { ActiveTab = "Обозреватель", Selected = new SelectedObject[0] });
+        public SelectionInfo Selection { get; set; } = new SelectionInfo { ActiveTab = "Обозреватель", Selected = new SelectedObject[0], AllSelectedIds = new Guid[0] };
+
+        public Task<SelectionInfo> GetSelectionAsync(CancellationToken c)
+        {
+            Calls.Add("get_selection");
+            return Task.FromResult(Selection);
+        }
+
+        public Guid[] PickedObjects { get; set; } = new Guid[0];
+        public PilotTable PickedOrgUnits { get; set; } = new PilotTable { Columns = new[] { "id" } };
+        public PickObjectsRequest LastPickObjects { get; private set; }
+        public PickOrgUnitsRequest LastPickOrgUnits { get; private set; }
+        public ShowInClientRequest LastShow { get; private set; }
+        public OpenDialogRequest LastDialog { get; private set; }
+        public string[] LastNotify { get; private set; }
+
+        public Task<Guid[]> PickObjectsAsync(PickObjectsRequest request, CancellationToken c)
+        {
+            LastPickObjects = request;
+            Calls.Add("pick_objects");
+            return Task.FromResult(PickedObjects);
+        }
+
+        public Task<PilotTable> PickOrgUnitsAsync(PickOrgUnitsRequest request, CancellationToken c)
+        {
+            LastPickOrgUnits = request;
+            Calls.Add("pick_org_units");
+            return Task.FromResult(PickedOrgUnits);
+        }
+
+        public Task<string> ShowInClientAsync(ShowInClientRequest request, CancellationToken c)
+        {
+            LastShow = request;
+            Calls.Add("show_in_client");
+            return Task.FromResult("показано");
+        }
+
+        public Task<string> OpenDialogAsync(OpenDialogRequest request, CancellationToken c)
+        {
+            LastDialog = request;
+            Calls.Add("open_dialog:" + request.Kind);
+            return Task.FromResult("открыто");
+        }
+
+        public Task NotifyAsync(string title, string message, string icon, CancellationToken c)
+        {
+            LastNotify = new[] { title, message, icon };
+            Calls.Add("notify");
+            return Task.FromResult(0);
+        }
 
         public Task<TypeInfo> GetTypeAsync(string name, CancellationToken c) => Task.FromResult(new TypeInfo { Name = name, Attributes = new AttributeInfo[0] });
 

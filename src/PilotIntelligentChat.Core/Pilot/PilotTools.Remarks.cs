@@ -44,7 +44,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var shape = new JObject
             {
-                ["shape"] = Str("rectangle, ellipse (x,y центр), triangle, arrow (x,y остриё, хвост на +width,+height), line, polyline, polygon, ink, point"),
+                ["shape"] = Str("rectangle, ellipse (x,y центр), triangle, arrow (x,y остриё, хвост +width,+height), line, polyline, polygon, ink, point"),
                 ["x"] = new JObject { ["type"] = "number" },
                 ["y"] = new JObject { ["type"] = "number" },
                 ["width"] = new JObject { ["type"] = "number" },
@@ -54,23 +54,23 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["strokeWidth"] = new JObject { ["type"] = "number" },
                 ["points"] = Str("Вершины polyline, polygon, ink: x1,y1;x2,y2;..."),
                 ["cloud"] = Flag("Облачная граница (polyline, polygon)"),
-                ["startEnding"] = Str("Начало arrow и line: none (по умолчанию) или openarrow"),
-                ["endEnding"] = Str("Конец arrow и line: openarrow (у arrow по умолчанию) или none"),
+                ["startEnding"] = Str("Начало arrow, line: none или openarrow"),
+                ["endEnding"] = Str("Конец arrow, line: openarrow (у arrow по умолчанию) или none"),
             };
             var item = new JObject
             {
                 ["id"] = Str("GUID документа"),
-                ["comment"] = Str("Текст замечания: что не так и как исправить"),
-                ["find"] = Str("Фраза из документа, которую выделить (как написана, с опечатками)"),
+                ["comment"] = Str("Текст замечания"),
+                ["find"] = Str("Фраза документа, которую выделить (как написана)"),
                 ["page"] = Num("Страница с 1, где искать фразу; без неё на любой"),
                 ["occurrence"] = Num("Какое вхождение, с 0"),
                 ["style"] = Str("highlight (по умолчанию), underline, strikeout"),
                 ["color"] = Str(RemarkColors),
                 ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры замечания, пиксели картинки get_page_image" },
-                ["type"] = Str("Системное имя типа замечания, по умолчанию doc_issue"),
+                ["type"] = Str("Тип замечания, по умолчанию doc_issue"),
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания в документах (до " + MaxRemarkItems + " за вызов, одна карточка подтверждения). Замечание к тексту: find (выделение, подчёркивание, зачёркивание). Замечание-фигура: shapes в пикселях картинки get_page_image с тем же scale. Можно вместе. Пачкой из набора: set, колонки id, comment, find, page, style, color.",
+                "Нарисовать замечания в документах (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (выделение, подчёркивание, зачёркивание). Фигуры: shapes в пикселях картинки get_page_image с тем же scale. Пачкой из набора: set с колонками id, comment, find, page, style, color.",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
@@ -80,7 +80,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 }), AddRemarksAsync);
         }
 
-        private const string RemarkColors = "Цвет: red, green, blue, yellow, orange, purple, pink, black, white, gray, cyan, magenta или #RRGGBB";
+        private const string RemarkColors = "Цвет: red, green, blue, yellow, orange, purple, black, gray и т. п. или #RRGGBB";
         private const int MaxRemarkItems = 200;
 
         private async Task<McpToolResult> AddRemarksAsync(JObject args, CancellationToken ct)

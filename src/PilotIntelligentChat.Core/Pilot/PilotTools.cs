@@ -50,6 +50,7 @@ namespace PilotIntelligentChat.Core.Pilot
             entries.AddRange(FilesEntries());
             entries.AddRange(RemarksEntries());
             entries.AddRange(ReportsEntries());
+            entries.AddRange(ClientEntries());
             entries.AddRange(EditEntries());
             _entries = entries;
             _all = entries.Select(e => e.Definition).ToList();
@@ -370,7 +371,7 @@ namespace PilotIntelligentChat.Core.Pilot
         private static void AddProjection(JObject properties)
         {
             properties["fields"] = StrList("Поля: " + string.Join(", ", Projection.KnownFields) + ". По умолчанию: " + string.Join(", ", Projection.DefaultFields));
-            properties["attributes"] = StrList("Атрибуты объектов отдельными колонками: имена из get_type; «*» все атрибуты");
+            properties["attributes"] = StrList("Атрибуты колонками: имена из get_type; «*» все");
         }
     }
 }

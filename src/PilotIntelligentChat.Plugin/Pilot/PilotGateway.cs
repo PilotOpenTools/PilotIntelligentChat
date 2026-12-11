@@ -95,12 +95,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return chain.ToArray();
         }
 
-        public async Task<SelectionInfo> GetSelectionAsync(CancellationToken cancellation)
-        {
-            var activeTab = await OnUi(() => _tabs?.GetActiveTabPageTitle()).ConfigureAwait(false);
-            return _selection.Snapshot(activeTab);
-        }
-
         public Task<TypeInfo> GetTypeAsync(string name, CancellationToken cancellation) => OnUi(() =>
         {
             var type = FindType(name);

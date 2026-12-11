@@ -47,22 +47,19 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var walk = new JObject
             {
-                ["id"] = Str("С какого объекта начать; по умолчанию корень базы"),
+                ["id"] = Str("Откуда начать, по умолчанию корень базы"),
                 ["depth"] = Num("Сколько уровней вниз, 1-8, по умолчанию 2"),
-                ["type"] = Str("Оставить в ответе только объекты этого типа (обход идёт через все)"),
+                ["type"] = Str("Оставить только объекты этого типа (обход идёт через все)"),
                 ["max"] = Num("До " + MaxSearchRows + ", по умолчанию 500"),
             };
             AddProjection(walk);
             yield return ReadTool(g, "walk_tree",
-                "Поддерево обходом в ширину: все потомки до глубины depth таблицей (колонка level). Ответ набором sN. Для структуры проекта, поиска пустых папок, подсчёта по уровням.",
+                "Поддерево обходом в ширину: потомки до глубины depth таблицей (колонка level), набором sN. Для структуры проекта, пустых папок, подсчёта по уровням.",
                 Schema(walk), WalkTreeAsync);
 
             yield return ReadTool(g, "get_path", "Путь объекта от корня базы: названия и id предков.",
                 Schema(new JObject { ["id"] = Str() }, "id"),
                 async (args, ct) => McpToolResult.Ok(await _gateway.GetPathAsync(GuidArg(args, "id"), ct).ConfigureAwait(false)));
-
-            yield return ReadTool(g, "get_selection", "Объекты, выбранные пользователем в обозревателе документов, и активная вкладка клиента.", Schema(new JObject()),
-                async (args, ct) => McpToolResult.Ok(await _gateway.GetSelectionAsync(ct).ConfigureAwait(false)));
 
             yield return ReadTool(g, "get_type", "Атрибуты типа объекта: имя, заголовок, тип значения, схема состояний. Нужен перед set_attribute, create_object и фильтром where.",
                 Schema(new JObject { ["name"] = Str("Имя типа") }, "name"),

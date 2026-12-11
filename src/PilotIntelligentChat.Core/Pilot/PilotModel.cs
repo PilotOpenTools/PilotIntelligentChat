@@ -111,10 +111,112 @@ namespace PilotIntelligentChat.Core.Pilot
         public string ActiveTab { get; set; }
         public SelectedObject[] Selected { get; set; }
 
+        /// <summary>Сколько объектов выбрано всего: в Selected не больше 100.</summary>
+        public int SelectedTotal { get; set; }
+
+        /// <summary>Id всех выбранных объектов (для набора результатов); в ответ модели не попадает.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public Guid[] AllSelectedIds { get; set; }
+
         /// <summary>Откуда взято выделение (панель инструментов, контекстное меню) и когда: в SDK нет сервиса выделения.</summary>
         public string Source { get; set; }
 
         public string CapturedAt { get; set; }
+
+        /// <summary>true: в обозревателе выбрана сама открытая папка, а не элементы списка (ObjectsViewContext.IsContext).</summary>
+        public bool? IsContext { get; set; }
+
+        /// <summary>Заголовки всех открытых вкладок клиента.</summary>
+        public string[] Tabs { get; set; }
+
+        /// <summary>Документ, открытый в просмотрщике (последний контекст XpsRenderContext).</summary>
+        public OpenDocumentInfo Document { get; set; }
+
+        /// <summary>Выбранные в списке заданий клиента.</summary>
+        public SelectedObject[] SelectedTasks { get; set; }
+
+        /// <summary>Выбранные в списке замечаний документа.</summary>
+        public SelectedObject[] SelectedRemarks { get; set; }
+
+        public ClientBrief Client { get; set; }
+    }
+
+    public sealed class OpenDocumentInfo
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public string Type { get; set; }
+
+        /// <summary>Версия файла, выбранная в просмотрщике (время создания снимка), если не последняя.</summary>
+        public string Version { get; set; }
+
+        public bool Loaded { get; set; }
+        public string CapturedAt { get; set; }
+    }
+
+    public sealed class ClientBrief
+    {
+        /// <summary>Вид клиента: Ice, IceEnterprise, ThreeDStorage, Ecm, Bim.</summary>
+        public string Kind { get; set; }
+
+        /// <summary>Тема клиента: Jedi (светлая) или Sith (тёмная).</summary>
+        public string Theme { get; set; }
+
+        public string Database { get; set; }
+        public string Server { get; set; }
+    }
+
+    public sealed class PickObjectsRequest
+    {
+        public string Caption { get; set; }
+        public string OkButton { get; set; }
+        public string Info { get; set; }
+        public bool Multi { get; set; } = true;
+
+        /// <summary>Показывать только объекты этих типов (имена типов).</summary>
+        public string[] Types { get; set; } = new string[0];
+
+        /// <summary>Папка, в которой окно откроется.</summary>
+        public Guid? StartIn { get; set; }
+    }
+
+    public sealed class PickOrgUnitsRequest
+    {
+        public string Caption { get; set; }
+        public string OkButton { get; set; }
+        public bool Multi { get; set; } = true;
+
+        /// <summary>position, unit или any: что можно отмечать.</summary>
+        public string Kind { get; set; } = "any";
+    }
+
+    public sealed class ShowInClientRequest
+    {
+        /// <summary>Объект, который показать в обозревателе документов.</summary>
+        public Guid? ObjectId { get; set; }
+
+        /// <summary>Версия объекта (время создания снимка), если нужна не последняя.</summary>
+        public DateTime? Version { get; set; }
+
+        public bool NewTab { get; set; }
+
+        /// <summary>Стандартная вкладка: docs, reports, chats, tasks, calendar, xps_merger.</summary>
+        public string Tab { get; set; }
+
+        /// <summary>Заголовок уже открытой вкладки, которую сделать активной.</summary>
+        public string ActivateTab { get; set; }
+    }
+
+    public sealed class OpenDialogRequest
+    {
+        /// <summary>edit, sharing, create или task.</summary>
+        public string Kind { get; set; }
+
+        public Guid[] Ids { get; set; } = new Guid[0];
+        public Guid? ParentId { get; set; }
+        public string TypeName { get; set; }
+        public bool Preview { get; set; }
+        public bool ReadOnly { get; set; }
     }
 
     /// <summary>
@@ -443,6 +545,23 @@ namespace PilotIntelligentChat.Core.Pilot
         Task<ChildrenOutcome> GetChildrenAsync(Guid id, int max, CancellationToken cancellation);
         Task<ObjectBrief[]> GetPathAsync(Guid id, CancellationToken cancellation);
         Task<SelectionInfo> GetSelectionAsync(CancellationToken cancellation);
+
+        // ---- контекст клиента: окна выбора, переходы, уведомления (всё на UI-потоке клиента) ----
+
+        /// <summary>Окно выбора объектов Pilot. Пустой результат: пользователь закрыл окно без выбора.</summary>
+        Task<Guid[]> PickObjectsAsync(PickObjectsRequest request, CancellationToken cancellation);
+
+        /// <summary>Окно выбора подразделений и должностей. Строки как у find_org_units; пусто: пользователь отказался.</summary>
+        Task<PilotTable> PickOrgUnitsAsync(PickOrgUnitsRequest request, CancellationToken cancellation);
+
+        /// <summary>Показать объект или стандартную вкладку в клиенте. Возвращает короткое описание того, что сделано.</summary>
+        Task<string> ShowInClientAsync(ShowInClientRequest request, CancellationToken cancellation);
+
+        /// <summary>Открыть штатное окно клиента (карточка, права, создание, задание): записывает данные только сам пользователь кнопками окна.</summary>
+        Task<string> OpenDialogAsync(OpenDialogRequest request, CancellationToken cancellation);
+
+        /// <summary>Всплывающее уведомление клиента. icon: info, warning, error.</summary>
+        Task NotifyAsync(string title, string message, string icon, CancellationToken cancellation);
         Task<TypeInfo> GetTypeAsync(string name, CancellationToken cancellation);
         Task<TypeBrief[]> ListTypesAsync(CancellationToken cancellation);
 

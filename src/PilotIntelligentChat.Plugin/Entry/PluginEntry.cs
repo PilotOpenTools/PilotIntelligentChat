@@ -58,4 +58,47 @@ namespace PilotIntelligentChat.Plugin.Entry
         {
         }
     }
+
+    /// <summary>Документ, открытый в просмотрщике: клиент перестраивает панель и меню просмотрщика при открытии и смене документа.</summary>
+    [Export(typeof(IToolbar<XpsRenderContext>))]
+    public sealed class DocumentViewToolbar : IToolbar<XpsRenderContext>
+    {
+        public void Build(IToolbarBuilder builder, XpsRenderContext context) => PilotChatHost.Current?.Selection.UpdateDocument(context);
+
+        public void OnToolbarItemClick(string name, XpsRenderContext context)
+        {
+        }
+    }
+
+    [Export(typeof(IMenu<XpsRenderContext>))]
+    public sealed class DocumentViewMenu : IMenu<XpsRenderContext>
+    {
+        public void Build(IMenuBuilder builder, XpsRenderContext context) => PilotChatHost.Current?.Selection.UpdateDocument(context);
+
+        public void OnMenuItemClick(string name, XpsRenderContext context)
+        {
+        }
+    }
+
+    /// <summary>Выбранные задания в списке заданий клиента.</summary>
+    [Export(typeof(IMenu<TasksViewContext2>))]
+    public sealed class TasksContextMenu : IMenu<TasksViewContext2>
+    {
+        public void Build(IMenuBuilder builder, TasksViewContext2 context) => PilotChatHost.Current?.Selection.UpdateTasks(context);
+
+        public void OnMenuItemClick(string name, TasksViewContext2 context)
+        {
+        }
+    }
+
+    /// <summary>Выбранные замечания в списке замечаний документа.</summary>
+    [Export(typeof(IMenu<DocumentAnnotationsListContext>))]
+    public sealed class RemarksContextMenu : IMenu<DocumentAnnotationsListContext>
+    {
+        public void Build(IMenuBuilder builder, DocumentAnnotationsListContext context) => PilotChatHost.Current?.Selection.UpdateRemarks(context);
+
+        public void OnMenuItemClick(string name, DocumentAnnotationsListContext context)
+        {
+        }
+    }
 }

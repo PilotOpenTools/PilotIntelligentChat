@@ -566,6 +566,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
             if (wanted != "any" && wanted != "position" && wanted != "unit")
                 throw new PilotToolException("kind: position, unit или any.");
             var needle = (query ?? "").Trim();
+            return OrgUnitTable(u => (wanted == "any" || (wanted == "position") == u.IsPosition)
+                                     && (needle.Length == 0 || (u.Title ?? "").IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0), max);
+        });
+
+        /// <summary>Таблица подразделений и должностей: id, title, kind, parent, chief, people. Вызывать на UI-потоке клиента.</summary>
+        private PilotTable OrgUnitTable(Func<IOrganisationUnit, bool> filter, int max)
+        {
             var units = _repository.GetOrganisationUnits().Where(u => !u.IsDeleted).ToList();
             var parents = new Dictionary<int, int>();
             foreach (var unit in units)
@@ -581,10 +588,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 }
             var titles = units.ToDictionary(u => u.Id, u => u.Title);
 
-            var matched = units
-                .Where(u => wanted == "any" || (wanted == "position") == u.IsPosition)
-                .Where(u => needle.Length == 0 || (u.Title ?? "").IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
-                .OrderBy(u => u.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var matched = units.Where(filter).OrderBy(u => u.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
 
             var table = new PilotTable { Columns = new[] { "id", "title", "kind", "parent", "chief", "people" }, Total = matched.Count };
             foreach (var unit in matched.Take(max))
@@ -599,7 +603,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 });
             }
             return table;
-        });
+        }
 
         // ---- состояния ----
 
