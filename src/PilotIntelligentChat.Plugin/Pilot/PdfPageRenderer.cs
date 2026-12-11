@@ -28,6 +28,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
         }
 
         /// <summary>
+        /// Windows.Data.Pdf считает DestinationWidth и DestinationHeight в DIP и умножает их на масштаб экрана (1,4 при 144 dpi), а не берёт пиксели.
+        /// Коэффициент узнаётся по ширине настоящего PNG при первом вызове и дальше запоминается; если он разошёлся с заказом больше чем на пиксель
+        /// (сменили масштаб экрана), страница рисуется ещё раз с поправкой.
+        /// </summary>
+        private static double _screenFactor;
+
+        /// <summary>
         /// Страница <paramref name="page"/> (с 1) в масштабе <paramref name="scale"/>; если длинная сторона получилась бы больше
         /// <paramref name="maxSide"/> пикселей, масштаб уменьшается.
         /// </summary>
@@ -43,37 +50,66 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     throw new PilotToolException("В PDF страниц: " + pages + ", запрошена " + page + ".");
 
                 using (var pdfPage = document.GetPage((uint)(page - 1)))
-                using (var output = new InMemoryRandomAccessStream())
                 {
                     var width = pdfPage.Size.Width;
                     var height = pdfPage.Size.Height;
                     var effective = Math.Min(scale, maxSide / Math.Max(Math.Max(width, height), 1));
-                    var options = new PdfPageRenderOptions
-                    {
-                        DestinationWidth = (uint)Math.Max(1, Math.Round(width * effective)),
-                        DestinationHeight = (uint)Math.Max(1, Math.Round(height * effective)),
-                        BitmapEncoderId = BitmapEncoder.PngEncoderId,
-                    };
-                    await pdfPage.RenderToStreamAsync(output, options).AsTask().ConfigureAwait(false);
+                    var targetWidth = Math.Max(1, Math.Round(width * effective));
+                    var targetHeight = Math.Max(1, Math.Round(height * effective));
 
-                    using (var png = new MemoryStream())
-                    using (var read = output.AsStreamForRead())
+                    if (_screenFactor <= 0)
                     {
-                        read.Seek(0, SeekOrigin.Begin);
-                        await read.CopyToAsync(png).ConfigureAwait(false);
-                        return new Rendered
-                        {
-                            Png = png.ToArray(),
-                            Pages = pages,
-                            PixelWidth = (int)options.DestinationWidth,
-                            PixelHeight = (int)options.DestinationHeight,
-                            Scale = effective,
-                            PageWidth = width,
-                            PageHeight = height,
-                        };
+                        var probe = await RenderRawAsync(pdfPage, 100, Math.Max(1, Math.Round(100 * height / Math.Max(width, 1)))).ConfigureAwait(false);
+                        _screenFactor = Math.Max(0.25, Math.Min(8, PngWidth(probe) / 100.0));
                     }
+
+                    var png = await RenderRawAsync(pdfPage, targetWidth / _screenFactor, targetHeight / _screenFactor).ConfigureAwait(false);
+                    var actual = PngWidth(png);
+                    if (Math.Abs(actual - targetWidth) > 1)
+                    {
+                        _screenFactor = Math.Max(0.25, Math.Min(8, _screenFactor * actual / targetWidth));
+                        png = await RenderRawAsync(pdfPage, targetWidth / _screenFactor, targetHeight / _screenFactor).ConfigureAwait(false);
+                        actual = PngWidth(png);
+                    }
+
+                    return new Rendered
+                    {
+                        Png = png,
+                        Pages = pages,
+                        PixelWidth = (int)actual,
+                        PixelHeight = (int)PngHeight(png),
+                        Scale = actual / Math.Max(width, 1),
+                        PageWidth = width,
+                        PageHeight = height,
+                    };
                 }
             }
         }
+
+        private static async Task<byte[]> RenderRawAsync(PdfPage pdfPage, double widthDip, double heightDip)
+        {
+            using (var output = new InMemoryRandomAccessStream())
+            {
+                var options = new PdfPageRenderOptions
+                {
+                    DestinationWidth = (uint)Math.Max(1, Math.Round(widthDip)),
+                    DestinationHeight = (uint)Math.Max(1, Math.Round(heightDip)),
+                    BitmapEncoderId = BitmapEncoder.PngEncoderId,
+                };
+                await pdfPage.RenderToStreamAsync(output, options).AsTask().ConfigureAwait(false);
+                using (var png = new MemoryStream())
+                using (var read = output.AsStreamForRead())
+                {
+                    read.Seek(0, SeekOrigin.Begin);
+                    await read.CopyToAsync(png).ConfigureAwait(false);
+                    return png.ToArray();
+                }
+            }
+        }
+
+        // Размеры берём из заголовка IHDR настоящего PNG: заказанные значения от фактических отличаются.
+        private static uint PngWidth(byte[] png) => (uint)(png[16] << 24 | png[17] << 16 | png[18] << 8 | png[19]);
+
+        private static uint PngHeight(byte[] png) => (uint)(png[20] << 24 | png[21] << 16 | png[22] << 8 | png[23]);
     }
 }

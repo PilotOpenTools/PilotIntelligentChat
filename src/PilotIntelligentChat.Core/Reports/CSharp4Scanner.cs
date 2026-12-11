@@ -58,7 +58,7 @@ namespace PilotIntelligentChat.Core.Reports
             new Rule("throw-expression", "(?:\\?\\?|\\?|:)\\s*throw\\b", "throw в выражении (C# 7): используй if и throw отдельной строкой."),
         };
 
-        public static List<ScriptIssue> Scan(string script)
+        public static List<ScriptIssue> Scan(string script, bool allowAsync = false)
         {
             var issues = new List<ScriptIssue>();
             if (string.IsNullOrEmpty(script))
@@ -66,8 +66,9 @@ namespace PilotIntelligentChat.Core.Reports
 
             var masked = Mask(script, issues);
             foreach (var rule in Rules)
-                foreach (Match match in rule.Regex.Matches(masked))
-                    issues.Add(new ScriptIssue(LineAt(masked, match.Index + (rule.Code == "expression-bodied" ? match.Length - 1 : 0)), rule.Code, rule.Message));
+                if (!(allowAsync && rule.Code == "async-await"))
+                    foreach (Match match in rule.Regex.Matches(masked))
+                        issues.Add(new ScriptIssue(LineAt(masked, match.Index + (rule.Code == "expression-bodied" ? match.Length - 1 : 0)), rule.Code, rule.Message));
 
             CheckBalance(masked, issues);
             return issues.OrderBy(i => i.Line).ToList();
