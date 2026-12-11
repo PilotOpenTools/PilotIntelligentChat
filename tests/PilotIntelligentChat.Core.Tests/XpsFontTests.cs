@@ -132,7 +132,7 @@ namespace PilotIntelligentChat.Core.Tests
             { 'М', 860 }, { 'А', 640 }, { 'Р', 580 }, { 'К', 620 }, { 'Е', 560 },
         };
 
-        private static byte[] Package(string pageXml, string fontPart, byte[] fontBytes)
+        private static byte[] Package(string pageXml, string fontPart, byte[] fontBytes, bool inPieces = false)
         {
             var stream = new MemoryStream();
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
@@ -146,8 +146,20 @@ namespace PilotIntelligentChat.Core.Tests
                 Text("FixedDocumentSequence.fdseq", "<FixedDocumentSequence xmlns=\"" + XpsFixture.Ns + "\"><DocumentReference Source=\"/Documents/1/FixedDocument.fdoc\"/></FixedDocumentSequence>");
                 Text("Documents/1/FixedDocument.fdoc", "<FixedDocument xmlns=\"" + XpsFixture.Ns + "\"><PageContent Source=\"Pages/1.fpage\"/></FixedDocument>");
                 Text("Documents/1/Pages/1.fpage", pageXml);
-                using (var entry = zip.CreateEntry(fontPart).Open())
-                    entry.Write(fontBytes, 0, fontBytes.Length);
+                if (inPieces)
+                {
+                    // как пишет Pilot: шрифт кусками fonts/X.odttf/[0].piece и [1].last.piece
+                    var half = fontBytes.Length / 2;
+                    using (var entry = zip.CreateEntry(fontPart + "/[0].piece").Open())
+                        entry.Write(fontBytes, 0, half);
+                    using (var entry = zip.CreateEntry(fontPart + "/[1].last.piece").Open())
+                        entry.Write(fontBytes, half, fontBytes.Length - half);
+                }
+                else
+                {
+                    using (var entry = zip.CreateEntry(fontPart).Open())
+                        entry.Write(fontBytes, 0, fontBytes.Length);
+                }
             }
             return stream.ToArray();
         }
@@ -222,6 +234,32 @@ namespace PilotIntelligentChat.Core.Tests
             var content = DocumentReader.Read("a.xps", xps);
 
             Assert.Equal("XPS-МАРКЕР-2", content.Pages[0]);
+        }
+
+        [Fact]
+        public void A_font_stored_in_pieces_is_assembled_before_reading_widths()
+        {
+            var guid = Guid.NewGuid();
+            var uri = "/Resources/Fonts/" + guid.ToString("D").ToUpperInvariant() + ".odttf";
+            var runs = new[] { Run("XPS", 10, uri), Run("-", 10 + Em("XPS"), uri), Run("2", 10 + Em("XPS-"), uri) };
+            var xps = Package(XpsFixture.Page(300, 100, runs), uri.TrimStart('/'), TestFont.Obfuscate(TestFont.Build(Widths), guid), inPieces: true);
+
+            var content = DocumentReader.Read("a.xps", xps);
+
+            Assert.Equal("XPS-2", content.Pages[0]);
+        }
+
+        [Fact]
+        public void Fonts_are_read_only_for_text_that_has_no_widths_of_its_own()
+        {
+            var guid = Guid.NewGuid();
+            var uri = "/Resources/Fonts/" + guid.ToString("D").ToUpperInvariant() + ".odttf";
+            var font = TestFont.Obfuscate(TestFont.Build(Widths), guid);
+            var withIndices = Package(XpsFixture.Page(300, 100, XpsFixture.Glyphs("XPS", 10, 40, 16, "FontUri=\"" + uri + "\"")), uri.TrimStart('/'), font);
+            var without = Package(XpsFixture.Page(300, 100, Run("XPS", 10, uri)), uri.TrimStart('/'), font);
+
+            Assert.Empty(XpsPackage.Pages(withIndices)[0].Fonts);
+            Assert.Single(XpsPackage.Pages(without)[0].Fonts);
         }
 
         [Fact]

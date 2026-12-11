@@ -222,6 +222,39 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Find_matches_a_phrase_across_a_gap_between_blocks_the_way_the_page_text_reads()
+        {
+            var xps = XpsFixture.Package(new List<(string, string)>
+            {
+                ("1.fpage", XpsFixture.Page(300, 300, XpsFixture.Glyphs("Иванов", 10, 50, 16), XpsFixture.Glyphs("директор", 62, 50, 16))),
+            });
+
+            var hit = Assert.Single(XpsText.Find(XpsText.Blocks(xps), "Иванов директор"));
+
+            Assert.Equal(10, hit.X, 6);
+            Assert.Equal(62 + 8 * 8 - 10, hit.Width, 6);
+            Assert.Equal("Иванов директор", hit.Text);
+        }
+
+        [Fact]
+        public void Find_counts_a_phrase_both_inside_a_block_and_across_blocks()
+        {
+            var xps = XpsFixture.Package(new List<(string, string)>
+            {
+                ("1.fpage", XpsFixture.Page(400, 300,
+                    XpsFixture.Glyphs("Шифр ГП-01-АР.02", 10, 50, 16),
+                    XpsFixture.Glyphs("ГП-01", 10, 100, 16), XpsFixture.Glyphs("-", 50, 100, 16), XpsFixture.Glyphs("АР.02", 58, 100, 16))),
+            });
+
+            var hits = XpsText.Find(XpsText.Blocks(xps), "ГП-01-АР.02");
+
+            Assert.Equal(2, hits.Count);
+            Assert.Equal(10 + 5 * 8, hits[0].X, 6);
+            Assert.Equal(10, hits[1].X, 6);
+            Assert.Equal(11 * 8, hits[1].Width, 6);
+        }
+
+        [Fact]
         public void Find_does_not_glue_text_from_different_lines()
         {
             var xps = XpsFixture.Package(new List<(string, string)>

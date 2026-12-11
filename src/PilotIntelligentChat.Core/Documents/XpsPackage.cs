@@ -98,7 +98,7 @@ namespace PilotIntelligentChat.Core.Documents
             foreach (var page in pages)
             {
                 var fonts = new Dictionary<string, XpsFontWidths>(StringComparer.Ordinal);
-                var uris = page.Document.Descendants().Where(e => e.Name.LocalName == "Glyphs").Select(e => (string)e.Attribute("FontUri"))
+                var uris = page.Document.Descendants().Where(e => e.Name.LocalName == "Glyphs" && NeedsFont(e)).Select(e => (string)e.Attribute("FontUri"))
                     .Where(u => !string.IsNullOrEmpty(u)).Distinct(StringComparer.Ordinal).ToList();
                 foreach (var uri in uris)
                 {
@@ -115,16 +115,14 @@ namespace PilotIntelligentChat.Core.Documents
                     if (!cache.TryGetValue(part, out var widths))
                     {
                         widths = null;
-                        var entry = zip.Entries.FirstOrDefault(e => e.FullName.Equals(part, StringComparison.OrdinalIgnoreCase));
-                        if (entry != null)
+                        try
                         {
-                            try
-                            {
-                                widths = XpsFontWidths.FromPart(ReadEntries(new[] { entry }, part, budget), part);
-                            }
-                            catch (InvalidDataException)
-                            {
-                            }
+                            var bytes = ReadPartBytes(zip, part, budget);
+                            if (bytes != null)
+                                widths = XpsFontWidths.FromPart(bytes, part);
+                        }
+                        catch (InvalidDataException)
+                        {
                         }
                         cache[part] = widths;
                     }
@@ -133,6 +131,13 @@ namespace PilotIntelligentChat.Core.Documents
                 }
                 page.Fonts = fonts;
             }
+        }
+
+        /// <summary>Шрифт нужен, только если у текста нет ширин: Indices пуст или в какой-то записи нет «глиф,ширина».</summary>
+        private static bool NeedsFont(XElement glyphs)
+        {
+            var indices = (string)glyphs.Attribute("Indices");
+            return string.IsNullOrWhiteSpace(indices) || indices.Split(';').Any(entry => entry.IndexOf(',') < 0);
         }
 
         private static List<string> PageOrder(ZipArchive zip, Budget budget)
@@ -161,12 +166,19 @@ namespace PilotIntelligentChat.Core.Documents
 
         private static string ReadPart(ZipArchive zip, string name, Budget budget)
         {
+            var bytes = ReadPartBytes(zip, name, budget);
+            return bytes == null ? null : Decode(bytes);
+        }
+
+        /// <summary>Часть пакета целиком или собранная из кусков name/[0].piece, name/[1].last.piece…; null, если части нет.</summary>
+        private static byte[] ReadPartBytes(ZipArchive zip, string name, Budget budget)
+        {
             var direct = zip.Entries.FirstOrDefault(e => e.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
             var parts = direct != null
                 ? new[] { direct }
                 : zip.Entries.Where(e => e.FullName.StartsWith(name + "/", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".piece", StringComparison.OrdinalIgnoreCase))
                     .OrderBy(e => PieceNumber(e.Name)).ToArray();
-            return parts.Length == 0 ? null : Decode(ReadEntries(parts, name, budget));
+            return parts.Length == 0 ? null : ReadEntries(parts, name, budget);
         }
 
         private static int PieceNumber(string name)

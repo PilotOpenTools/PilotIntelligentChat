@@ -128,29 +128,15 @@ namespace PilotIntelligentChat.Core.Documents
             return gap > Math.Max(previous.FontSize, next.FontSize) * 0.12;
         }
 
-        /// <summary>Все вхождения фразы без учёта регистра: сначала внутри одного блока, а если нигде нет, по склеенным блокам одной строки.</summary>
+        /// <summary>
+        /// Все вхождения фразы без учёта регистра в порядке чтения. Ищется по тексту строк с теми же пробелами между кусками, что видит модель в doc_text,
+        /// поэтому фраза находится и внутри куска, и на стыке соседних кусков строки.
+        /// </summary>
         public static List<XpsTextBlock> Find(IList<XpsTextBlock> blocks, string phrase)
         {
             if (string.IsNullOrEmpty(phrase))
                 throw new ArgumentException("Фраза для поиска пуста.", nameof(phrase));
-            var found = new List<XpsTextBlock>();
-            foreach (var block in blocks)
-            {
-                for (var start = 0; start <= block.Text.Length - phrase.Length;)
-                {
-                    var index = block.Text.IndexOf(phrase, start, StringComparison.OrdinalIgnoreCase);
-                    if (index < 0)
-                        break;
-                    var offset = OffsetIn(block, index);
-                    var hit = block.Copy();
-                    hit.Text = block.Text.Substring(index, phrase.Length);
-                    hit.X = block.X + offset;
-                    hit.Width = OffsetIn(block, index + phrase.Length) - offset;
-                    found.Add(hit);
-                    start = index + phrase.Length;
-                }
-            }
-            return found.Count > 0 ? found : FindInLines(blocks, phrase);
+            return FindInLines(blocks, phrase);
         }
 
         private static double OffsetIn(XpsTextBlock block, int count)
@@ -165,10 +151,16 @@ namespace PilotIntelligentChat.Core.Documents
             var found = new List<XpsTextBlock>();
             foreach (var line in Lines(blocks))
             {
-                var lineText = string.Concat(line.Select(b => b.Text));
+                var text = new System.Text.StringBuilder();
                 var starts = new int[line.Count];
-                for (var i = 1; i < line.Count; i++)
-                    starts[i] = starts[i - 1] + line[i - 1].Text.Length;
+                for (var i = 0; i < line.Count; i++)
+                {
+                    if (i > 0 && NeedsSpace(line[i - 1], line[i]))
+                        text.Append(' ');
+                    starts[i] = text.Length;
+                    text.Append(line[i].Text);
+                }
+                var lineText = text.ToString();
 
                 for (var start = 0; start <= lineText.Length - phrase.Length;)
                 {
@@ -176,12 +168,18 @@ namespace PilotIntelligentChat.Core.Documents
                     if (index < 0)
                         break;
                     var end = index + phrase.Length;
-                    var first = BlockAt(starts, index);
-                    var last = BlockAt(starts, end - 1);
-                    var x0 = line[first].X + OffsetIn(line[first], index - starts[first]);
-                    var x1 = line[last].X + OffsetIn(line[last], end - starts[last]);
-                    found.Add(new XpsTextBlock { Text = lineText.Substring(index, phrase.Length), X = x0, Y = line[first].Y, Width = x1 - x0, FontSize = line[first].FontSize, Page = line[first].Page });
                     start = end;
+                    var first = BlockAt(starts, index);
+                    if (index >= starts[first] + line[first].Text.Length)
+                        first++; // совпадение начинается с добавленного пробела между кусками
+                    var last = BlockAt(starts, end - 1);
+                    if (end - 1 >= starts[last] + line[last].Text.Length)
+                        last--; // и заканчивается им
+                    if (first >= line.Count || last < first)
+                        continue;
+                    var x0 = line[first].X + OffsetIn(line[first], Math.Max(0, index - starts[first]));
+                    var x1 = line[last].X + OffsetIn(line[last], Math.Min(line[last].Text.Length, end - starts[last]));
+                    found.Add(new XpsTextBlock { Text = lineText.Substring(index, phrase.Length), X = x0, Y = line[first].Y, Width = x1 - x0, FontSize = line[first].FontSize, Page = line[first].Page });
                 }
             }
             return found;
