@@ -103,6 +103,23 @@ namespace PilotIntelligentChat.Core.Reports
         private static string EscapeText(string text, string newline) =>
             (text ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", newline);
 
+        /// <summary>Типы из параметра source_types_names (через «;»): их клиент берёт при «Добавить отчёт с диска». Пусто, если параметра нет или файл не разбирается.</summary>
+        public static string[] SourceTypes(string content)
+        {
+            try
+            {
+                var root = XDocument.Parse(content.TrimStart('\uFEFF')).Root;
+                var parameter = root?.Elements().Where(e => e.Name.LocalName == "Dictionary").SelectMany(d => d.Elements())
+                    .FirstOrDefault(e => e.Name.LocalName == "Parameter" && (string)e.Attribute("Name") == SourceTypesParameter);
+                var value = (string)parameter?.Attribute("AsString") ?? "";
+                return value.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).Where(t => t.Length > 0).ToArray();
+            }
+            catch (System.Xml.XmlException)
+            {
+                return new string[0];
+            }
+        }
+
         // ---- устройство отчёта ----
 
         private static readonly string[] BandSuffix = { "Band" };

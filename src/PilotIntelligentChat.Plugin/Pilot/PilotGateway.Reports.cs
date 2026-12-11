@@ -8,11 +8,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Ascon.Pilot.SDK;
 using PilotIntelligentChat.Core.Pilot;
+using PilotIntelligentChat.Core.Reports;
 
 namespace PilotIntelligentChat.Plugin.Pilot
 {
     /// <summary>
-    /// Сохранение отчётов (.repx). Новый отчёт: объект типа Report в папке отчётов с атрибутом имени и файлом. Обновление: новая версия файла
+    /// Сохранение отчётов (.frx FastReport и .repx DevExpress). Новый отчёт: объект типа Report в папке отчётов с атрибутом имени и файлом. Обновление: новая версия файла
     /// у существующего объекта (прежнюю версию клиент оставляет в истории файлов). Файл подаётся потоком из памяти, на диск ничего не пишется.
     /// </summary>
     internal sealed partial class PilotGateway
@@ -28,6 +29,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public Guid ParentId;
             public string TypeName;
             public string FileName;
+            public string Extension = ".repx";
             public long PreviousSize;
             public HashSet<Guid> PreviousFiles = new HashSet<Guid>();
             public string Label;
@@ -40,15 +42,20 @@ namespace PilotIntelligentChat.Plugin.Pilot
             if (request.Content == null || request.Content.Length == 0)
                 throw new PilotToolException("Пустой отчёт.");
 
-            var plan = new ReportPlan { Request = request, Update = request.ObjectId != null, Label = request.Name };
+            var plan = new ReportPlan { Request = request, Update = request.ObjectId != null, Label = request.Name, Extension = (ReportFormats.ByFileName(request.FileName) ?? ReportFormats.Repx).Extension };
             var lines = new List<string>();
             if (plan.Update)
             {
                 plan.ObjectId = request.ObjectId.Value;
                 var obj = await LoadOneAsync(plan.ObjectId).ConfigureAwait(false);
-                var repx = await OnUi(() => obj.Files.Where(f => f.Name.EndsWith(".repx", StringComparison.OrdinalIgnoreCase)).OrderByDescending(f => f.Modified).ToList()).ConfigureAwait(false);
+                var extension = (ReportFormats.ByFileName(request.FileName) ?? ReportFormats.Repx).Extension;
+                var reportFiles = await OnUi(() => obj.Files.Where(f => ReportFormats.ByFileName(f.Name) != null).OrderByDescending(f => f.Modified).ToList()).ConfigureAwait(false);
+                if (reportFiles.Count == 0)
+                    throw new PilotToolException("У объекта " + plan.ObjectId + " нет файла отчёта (.frx или .repx): это не отчёт. Новый отчёт сохраняй без id.");
+                // клиент выбирает построитель по расширению файла, поэтому формат существующего отчёта не меняется: иначе рядом лягут два файла
+                var repx = reportFiles.Where(f => f.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (repx.Count == 0)
-                    throw new PilotToolException("У объекта " + plan.ObjectId + " нет файла .repx: это не отчёт. Новый отчёт сохраняй без id.");
+                    throw new PilotToolException("У отчёта файл " + reportFiles[0].Name + ", а копия в формате " + extension + ": формат существующего отчёта не меняется (клиент строит по расширению файла). Сохрани копию новым отчётом (name без id) или правь копию самого отчёта.");
                 var current = repx[0];
                 if (request.ExpectedFileId != null && repx.All(f => f.Id != request.ExpectedFileId.Value))
                     throw new PilotToolException("Отчёт изменили после того, как копия была открыта (сейчас в нём другая версия файла). Открой его заново через open_report и повтори правки: иначе чужие изменения будут затёрты.");
@@ -135,7 +142,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
                 var size = content.LongLength;
                 var settled = await WaitSettledAsync(new[] { plan.ObjectId }, o =>
-                    o.Files.Any(f => f.Name.EndsWith(".repx", StringComparison.OrdinalIgnoreCase) && !plan.PreviousFiles.Contains(f.Id) && f.Size > 0)).ConfigureAwait(false);
+                    o.Files.Any(f => f.Name.EndsWith(plan.Extension, StringComparison.OrdinalIgnoreCase) && !plan.PreviousFiles.Contains(f.Id) && f.Size > 0)).ConfigureAwait(false);
                 var result = settled[plan.ObjectId];
                 var status = result.Result == "ok" ? WriteStatus.Synchronized : result.Result == "rejected" ? WriteStatus.Rejected : WriteStatus.Unconfirmed;
                 return new WriteOutcome

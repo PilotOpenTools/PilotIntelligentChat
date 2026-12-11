@@ -12,7 +12,7 @@ using PilotIntelligentChat.Core.Reports;
 
 namespace PilotIntelligentChat.Core.Pilot
 {
-    /// <summary>Отчёты Pilot (.repx): найти, открыть рабочую копию, прочитать по частям, править точечно, проверить без клиента, сохранить.</summary>
+    /// <summary>Отчёты Pilot (.frx FastReport и .repx DevExpress): найти, открыть рабочую копию, прочитать по частям, править точечно, проверить без клиента, сохранить.</summary>
     public sealed partial class PilotTools
     {
         public const string ReportTypeName = "Report_6088AF81-061E-456E-9225-CF65B7B25368";
@@ -34,7 +34,7 @@ namespace PilotIntelligentChat.Core.Pilot
             const string g = PilotToolGroups.Reports;
 
             yield return ReadTool(g, "find_reports",
-                "Отчёты Pilot (.repx) базы: имя, папка, размер, дата. samples=true: вместо базы 15 образцов формата с параметрами и полосами. Ответ набором sN.",
+                "Отчёты Pilot базы (.frx FastReport, .repx DevExpress): имя, папка, файлы, дата. samples=true: вместо базы встроенные образцы обоих форматов. Ответ набором sN.",
                 Schema(new JObject
                 {
                     ["name"] = Str("Часть имени отчёта"),
@@ -43,12 +43,12 @@ namespace PilotIntelligentChat.Core.Pilot
                 }), FindReportsAsync);
 
             yield return ReadTool(g, "open_report",
-                "Открыть отчёт в рабочую копию (draft, например r1) и показать его устройство: параметры, полосы, обработчики, скрипт. Источник: id отчёта из find_reports или sample (образец, часть имени). Правка и сохранение идут через draft.",
+                "Открыть отчёт в рабочую копию (draft, например r1) и показать его устройство: параметры, данные, полосы, скрипт. Источник: id из find_reports или sample (образец). Формат копии (frx, repx) виден в ответе и не меняется.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID объекта-отчёта"),
                     ["sample"] = Str("Имя образца или его часть"),
-                    ["file"] = Str("Имя файла .repx, если у объекта их несколько"),
+                    ["file"] = Str("Имя файла отчёта, если у объекта их несколько"),
                 }), OpenReportAsync);
 
             yield return ReadTool(g, "get_report",
@@ -65,21 +65,21 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var edit = new JObject
             {
-                ["op"] = Str("replace (текст в XML), script_replace и script_set (скрипт как обычный C#), set_attributes (атрибуты элемента по Name), element_replace, element_remove, element_insert, renumber"),
+                ["op"] = Str("replace (текст в XML), script_replace, script_set (скрипт как C#), set_attributes (по Name), element_replace, element_remove, element_insert, renumber (repx)"),
                 ["find"] = Str("replace, script_replace: что заменить, дословно и единственное в тексте"),
                 ["with"] = Str("replace, script_replace: чем заменить"),
                 ["all"] = Flag("replace, script_replace: заменить все вхождения"),
                 ["text"] = Str("script_set: весь новый скрипт"),
-                ["name"] = Str("Значение Name элемента: для set_attributes, element_*"),
+                ["name"] = Str("Name элемента для set_attributes, element_*; element_insert в frx: полоса или страница, куда вставить"),
                 ["attributes"] = new JObject { ["type"] = "object", ["description"] = "set_attributes: имя атрибута → значение; null убирает атрибут" },
-                ["xml"] = Str("element_replace, element_insert: новый элемент, одним <Item .../> с вложенными; Ref=\"new\" у новых"),
-                ["into"] = Str("element_insert: в какой список элемента вставить, по умолчанию Controls"),
+                ["xml"] = Str("element_replace, element_insert: один элемент с вложенными (repx: <Item .../> с Ref=\"new\"; frx: <TextObject Name=.../>)"),
+                ["into"] = Str("element_insert, repx: список, по умолчанию Controls"),
                 ["before"] = Str("element_insert: перед элементом с этим Name"),
                 ["after"] = Str("element_insert: после элемента с этим Name"),
             };
             // Правка рабочей копии идёт в памяти беседы и в Pilot не пишет, поэтому patch_report виден и в режиме «только чтение».
             yield return ReadTool(g, "patch_report",
-                "Точечные правки рабочей копии отчёта пачкой (до " + ReportPatch.MaxEdits + "), в Pilot ничего не пишет. Файл целиком не присылай. Номера Ref выравниваются сами. В ответе проверка и отличия. undo=true отменяет последнюю правку.",
+                "Точечные правки рабочей копии отчёта пачкой (до " + ReportPatch.MaxEdits + "), в Pilot не пишет. Файл целиком не присылай. В ответе проверка и отличия. undo=true отменяет последнюю правку.",
                 Schema(new JObject
                 {
                     ["draft"] = Str("Рабочая копия из open_report"),
@@ -88,48 +88,54 @@ namespace PilotIntelligentChat.Core.Pilot
                 }, "draft"), PatchReportAsync);
 
             yield return ReadTool(g, "validate_report",
-                "Проверить рабочую копию отчёта без клиента: XML, номера Ref, три расширения PilotReportContext, уникальные имена, скрипт на C# 4, обработчики, привязки. Что отчёт откроется и покажет данные, проверить нельзя.",
+                "Проверить рабочую копию отчёта без клиента: XML, структуру формата, уникальные имена, скрипт (C# 5 у frx, C# 4 у repx), обработчики, привязки к данным. Что отчёт откроется и покажет данные, проверить нельзя.",
                 Schema(new JObject { ["draft"] = Str("Рабочая копия из open_report") }, "draft"), ValidateReportAsync);
 
             yield return WriteTool(g, "save_report",
-                "Сохранить рабочую копию в Pilot. Без id: новый отчёт name в папке отчётов. С id: новая версия файла существующего отчёта (прежняя остаётся в истории). Карточка подтверждения с проверкой и отличиями; при ошибках проверки нужен force.",
+                "Сохранить рабочую копию в Pilot. Без id: новый отчёт name в папке отчётов. С id: новая версия файла отчёта (прежняя в истории). Карточка с проверкой и отличиями; при ошибках проверки нужен force.",
                 Schema(new JObject
                 {
                     ["draft"] = Str("Рабочая копия из open_report"),
                     ["id"] = Str("GUID отчёта: записать новой версией"),
                     ["name"] = Str("Имя нового отчёта (без id)"),
                     ["parentId"] = Str("Папка в корне отчётов; по умолчанию сам корень"),
-                    ["types"] = StrList("Имена типов (list_types), для которых отчёт в меню «Построить отчёт»; без них в меню его нет. Не задано: не менять"),
+                    ["types"] = StrList("Имена типов для меню «Построить отчёт» (list_types). Не задано: у frx из параметра source_types_names, иначе не менять"),
                     ["force"] = Flag("Сохранить, несмотря на ошибки проверки"),
                     ["dryRun"] = Flag("Только показать карточку"),
                 }, "draft"), SaveReportAsync);
 
             yield return ReadTool(g, "report_help",
-                "Справка по отчётам: workflow (как работать), format (структура .repx и правила), script (скрипт, C# 4, каркас), api (классы контекста отчёта). Читай перед созданием отчёта.",
-                Schema(new JObject { ["topic"] = Str("workflow, format, script, api") }), ReportHelpAsync);
+                "Справка по отчётам: workflow (порядок, выбор формата), frx (FastReport), format/script/api (DevExpress .repx). Читай перед созданием отчёта.",
+                Schema(new JObject { ["topic"] = Str(string.Join(", ", ReportHelp.Topics)) }), ReportHelpAsync);
         }
 
         // ---- список ----
 
-        private static List<(string name, JObject outline, string error)> _sampleOutlines;
+        private static List<(ReportSample sample, JObject outline, string error)> _sampleOutlines;
 
-        private static List<(string name, JObject outline, string error)> SampleOutlines()
+        private static List<(ReportSample sample, JObject outline, string error)> SampleOutlines()
         {
             if (_sampleOutlines != null)
                 return _sampleOutlines;
-            var list = new List<(string, JObject, string)>();
-            foreach (var name in ReportSamples.Names())
+            var list = new List<(ReportSample, JObject, string)>();
+            foreach (var sample in ReportSamples.Entries())
             {
                 try
                 {
-                    list.Add((name, ReportXml.Outline(ReportSamples.Find(name, out _, out _)), null));
+                    list.Add((sample, sample.Format.Outline(ReportSamples.FindSample(sample.Name, sample.Format.Id, out _, out _)), null));
                 }
                 catch (Exception ex) when (ex is FormatException || ex is System.Xml.XmlException)
                 {
-                    list.Add((name, null, ex.Message));
+                    list.Add((sample, null, ex.Message));
                 }
             }
             return _sampleOutlines = list;
+        }
+
+        private static IEnumerable<string> BandKinds(JObject outline)
+        {
+            IEnumerable<string> Walk(JToken bands) => bands == null ? Enumerable.Empty<string>() : bands.SelectMany(b => new[] { (string)b["kind"] + (b["bands"] != null ? "+вложенные" : "") }.Concat(Walk(b["bands"])));
+            return outline["pages"] != null ? outline["pages"].SelectMany(p => Walk(p["bands"])) : Walk(outline["bands"]);
         }
 
         private async Task<McpToolResult> FindReportsAsync(JObject args, CancellationToken ct)
@@ -138,16 +144,17 @@ namespace PilotIntelligentChat.Core.Pilot
             var max = Clamp(Int(args, "max", 200), 1, 1000);
             if (Bool(args, "samples", false))
             {
-                var table = new PilotTable { Columns = new[] { "sample", "parameters", "bands", "scriptLines" } };
-                foreach (var (name, outline, _) in SampleOutlines())
+                var table = new PilotTable { Columns = new[] { "sample", "format", "parameters", "bands", "scriptLines" } };
+                foreach (var (sample, outline, _) in SampleOutlines())
                 {
-                    if (filter != null && name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
+                    if (filter != null && sample.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
                         continue;
                     table.Rows.Add(new object[]
                     {
-                        name,
+                        sample.Name,
+                        sample.Format.Id,
                         outline == null ? "" : string.Join(", ", ((JArray)outline["parameters"]).Select(p => (string)p["name"] + ":" + (string)p["type"])),
-                        outline == null ? "" : string.Join(", ", ((JArray)outline["bands"]).Select(b => (string)b["kind"] + (b["bands"] != null ? "+вложенные" : ""))),
+                        outline == null ? "" : string.Join(", ", BandKinds(outline)),
                         outline == null ? 0 : (int)outline["script"]["lines"],
                     });
                 }
@@ -190,15 +197,15 @@ namespace PilotIntelligentChat.Core.Pilot
             ReportDraft draft;
             if (sample != null)
             {
-                var content = ReportSamples.Find(sample, out var resolved, out var candidates);
+                var content = ReportSamples.FindSample(sample, null, out var resolvedSample, out var candidates);
                 if (content == null)
                     throw new PilotToolException(candidates.Count == 0
                         ? "Образца «" + sample + "» нет. Список: find_reports samples=true."
                         : "Под «" + sample + "» подходит несколько образцов: " + string.Join("; ", candidates) + ". Назови точнее.");
-                draft = drafts.Add(resolved, content);
+                draft = drafts.Add(resolvedSample.Name, content);
                 draft.Source = "sample";
-                draft.SourceName = resolved;
-                draft.FileName = resolved + ".repx";
+                draft.SourceName = resolvedSample.Name;
+                draft.FileName = resolvedSample.Name + resolvedSample.Format.Extension;
             }
             else
             {
@@ -209,18 +216,20 @@ namespace PilotIntelligentChat.Core.Pilot
                 var fileColumn = Column("fileId");
                 var objectColumn = Column("object");
                 var modifiedColumn = Column("modified");
-                var repx = files.Rows.Where(r => Cells.Text(r[nameColumn]).EndsWith(".repx", StringComparison.OrdinalIgnoreCase)).ToList();
+                var reportFiles = files.Rows.Where(r => ReportFormats.ByFileName(Cells.Text(r[nameColumn])) != null).ToList();
                 var wanted = Optional(args, "file");
                 if (wanted != null)
-                    repx = repx.Where(r => string.Equals(Cells.Text(r[nameColumn]), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (repx.Count == 0)
-                    throw new PilotToolException("У объекта нет файла .repx" + (wanted == null ? "" : " с именем " + wanted) + (files.Rows.Count > 0 ? " (файлы: " + string.Join(", ", files.Rows.Select(r => Cells.Text(r[nameColumn]))) + ")" : "") + ". Это точно объект-отчёт? find_reports.");
-                var chosen = repx.OrderByDescending(r => modifiedColumn >= 0 ? Cells.Text(r[modifiedColumn]) : "").First();
+                    reportFiles = reportFiles.Where(r => string.Equals(Cells.Text(r[nameColumn]), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (reportFiles.Count == 0)
+                    throw new PilotToolException("У объекта нет файла отчёта (.frx или .repx)" + (wanted == null ? "" : " с именем " + wanted) + (files.Rows.Count > 0 ? " (файлы: " + string.Join(", ", files.Rows.Select(r => Cells.Text(r[nameColumn]))) + ")" : "") + ". Это точно объект-отчёт? find_reports.");
+                // клиент строит по расширению: если у объекта есть .frx, отчёт открывает FastReport, поэтому берём его первым
+                var chosen = reportFiles.OrderBy(r => ReportFormats.ByFileName(Cells.Text(r[nameColumn])).Id == "frx" ? 0 : 1)
+                    .ThenByDescending(r => modifiedColumn >= 0 ? Cells.Text(r[modifiedColumn]) : "").First();
                 var fileId = Guid.Parse(Cells.Text(chosen[fileColumn]));
                 var data = await _gateway.ReadFileAsync(id, fileId, MaxReportBytes, ct).ConfigureAwait(false);
                 if (data.TooLarge || data.Bytes == null)
                     throw new PilotToolException("Файл отчёта больше " + MaxReportBytes / 1048576 + " МБ: " + data.Size + " байт. Так большие отчёты не правят.");
-                draft = drafts.Add(objectColumn >= 0 ? Cells.Text(chosen[objectColumn]) : data.Name, ReportXml.Decode(data.Bytes));
+                draft = drafts.Add(objectColumn >= 0 ? Cells.Text(chosen[objectColumn]) : data.Name, (ReportFormats.ByFileName(Cells.Text(chosen[nameColumn])) ?? ReportFormats.Repx).Decode(data.Bytes));
                 draft.Source = "object";
                 draft.ObjectId = id;
                 draft.FileId = fileId;
@@ -241,6 +250,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["name"] = draft.Name,
                 ["source"] = draft.Source == "sample" ? "образец" : "объект Pilot",
                 ["file"] = draft.FileName,
+                ["format"] = draft.Format.Id,
                 ["chars"] = draft.Content.Length,
             };
             if (draft.ObjectId != null)
@@ -249,13 +259,13 @@ namespace PilotIntelligentChat.Core.Pilot
                 answer["sourceTypes"] = draft.SourceTypes;
             try
             {
-                answer["outline"] = ReportXml.Outline(draft.Content);
+                answer["outline"] = draft.Format.Outline(draft.Content);
             }
             catch (Exception ex) when (ex is FormatException || ex is System.Xml.XmlException)
             {
                 answer["outlineError"] = "Устройство отчёта не разобрано: " + ex.Message;
             }
-            var issues = ReportXml.Validate(draft.Content);
+            var issues = draft.Format.Validate(draft.Content);
             answer["validation"] = Summary(issues);
             answer["next"] = "get_report draft=" + draft.Id + " part=script|element:Имя; правки patch_report; сохранение save_report. Справка: report_help.";
             return McpToolResult.Ok(answer.ToString(Newtonsoft.Json.Formatting.None));
@@ -293,11 +303,11 @@ namespace PilotIntelligentChat.Core.Pilot
 
                 if (part.Equals("outline", StringComparison.OrdinalIgnoreCase))
                 {
-                    answer["outline"] = ReportXml.Outline(draft.Content);
+                    answer["outline"] = draft.Format.Outline(draft.Content);
                 }
                 else if (part.Equals("script", StringComparison.OrdinalIgnoreCase))
                 {
-                    var lines = ReportXml.GetScript(draft.Content).Replace("\r\n", "\n").Split('\n');
+                    var lines = draft.Format.GetScript(draft.Content).Replace("\r\n", "\n").Split('\n');
                     var from = Math.Max(1, Int(args, "from", 1));
                     var count = Clamp(Int(args, "lines", ScriptLinesDefault), 1, ScriptLinesMax);
                     var shown = lines.Skip(from - 1).Take(count).ToList();
@@ -309,7 +319,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 }
                 else if (part.Equals("xml", StringComparison.OrdinalIgnoreCase))
                 {
-                    var text = ReportXml.WithoutScript(draft.Content, "…скрипт: part=script…");
+                    var text = draft.Format.WithoutScript(draft.Content, "…скрипт: part=script…");
                     var offset = Math.Max(0, Int(args, "offset", 0));
                     var limit = Clamp(Int(args, "limit", ReportXmlChunk), 200, ReportXmlChunkMax);
                     answer["totalChars"] = text.Length;
@@ -364,15 +374,15 @@ namespace PilotIntelligentChat.Core.Pilot
                 else
                 {
                     var before = draft.Content;
-                    var changed = ReportPatch.Apply(before, args["edits"] as JArray, log);
+                    var changed = ReportPatch.Apply(draft.Format, before, args["edits"] as JArray, log);
                     if (changed == before)
                         log.Add("текст отчёта не изменился");
                     else
                         draft.Set(changed);
                 }
 
-                var issues = ReportXml.Validate(draft.Content);
-                var diff = ReportDiff.Compare(draft.BaseContent, draft.Content);
+                var issues = draft.Format.Validate(draft.Content);
+                var diff = ReportDiff.Compare(draft.Format, draft.BaseContent, draft.Content);
                 var answer = new JObject
                 {
                     ["draft"] = draft.Id,
@@ -397,7 +407,7 @@ namespace PilotIntelligentChat.Core.Pilot
             try
             {
                 var draft = DraftOf(args);
-                var issues = ReportXml.Validate(draft.Content);
+                var issues = draft.Format.Validate(draft.Content);
                 var answer = new JObject { ["draft"] = draft.Id, ["ok"] = issues.All(i => !i.IsError), ["validation"] = Summary(issues) };
                 answer["note"] = "Проверена только запись отчёта; откроется ли он в клиенте и какие данные покажет, видно только там.";
                 return Task.FromResult(McpToolResult.Ok(answer.ToString(Newtonsoft.Json.Formatting.None)));
@@ -430,7 +440,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 throw new PilotToolException(ex.Message);
             }
 
-            var issues = ReportXml.Validate(draft.Content);
+            var issues = draft.Format.Validate(draft.Content);
             var errors = issues.Where(i => i.IsError).ToList();
             if (errors.Count > 0 && !Bool(args, "force", false))
                 return McpToolResult.Error(new JObject
@@ -443,7 +453,7 @@ namespace PilotIntelligentChat.Core.Pilot
             var request = new SaveReportRequest
             {
                 NewObjectId = Guid.NewGuid(),
-                Content = ReportXml.Encode(draft.Content),
+                Content = draft.Format.Encode(draft.Content),
                 ParentId = Optional(args, "parentId") == null ? (Guid?)null : GuidArg(args, "parentId"),
             };
             var idText = Optional(args, "id");
@@ -467,15 +477,27 @@ namespace PilotIntelligentChat.Core.Pilot
             {
                 var name = Optional(args, "name") ?? throw new PilotToolException("Для нового отчёта нужно name; чтобы перезаписать существующий, передай id.");
                 request.Name = name;
-                request.FileName = name.EndsWith(".repx", StringComparison.OrdinalIgnoreCase) ? name : name + ".repx";
+                request.FileName = name.EndsWith(draft.Format.Extension, StringComparison.OrdinalIgnoreCase) ? name : name + draft.Format.Extension;
             }
 
+            var typesFromFile = false;
+            if (request.SourceTypes == null && idText == null && draft.Format.Id == "frx")
+            {
+                // «Добавить отчёт с диска» берёт типы из параметра source_types_names, так делаем и мы.
+                var fromFile = FrxXml.SourceTypes(draft.Content);
+                if (fromFile.Length > 0)
+                {
+                    request.SourceTypes = fromFile;
+                    typesFromFile = true;
+                }
+            }
             if (request.SourceTypes != null)
-                summary.Add("Типы для меню «Построить отчёт»: " + string.Join("; ", request.SourceTypes));
+                summary.Add("Типы для меню «Построить отчёт»: " + string.Join("; ", request.SourceTypes) + (typesFromFile ? " (из параметра source_types_names отчёта)" : ""));
             else if (idText == null)
                 summary.Add("Типы для меню «Построить отчёт» не заданы: отчёт будет только в списке отчётов (параметр types)");
 
-            var diff = ReportDiff.Compare(draft.BaseContent, draft.Content);
+            var diff = ReportDiff.Compare(draft.Format, draft.BaseContent, draft.Content);
+            summary.Add("Формат: " + draft.Format.Title);
             summary.Add("Размер: " + draft.Content.Length.ToString("N0", CultureInfo.GetCultureInfo("ru-RU")) + " символов");
             summary.Add("Проверка: ошибок " + errors.Count + ", предупреждений " + (issues.Count - errors.Count));
             foreach (var issue in errors.Take(3))

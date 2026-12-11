@@ -24,8 +24,11 @@ namespace PilotIntelligentChat.Core.Reports
     {
         public const int MaxEdits = 50;
 
+        /// <summary>То же, формат определяется по тексту отчёта.</summary>
+        public static string Apply(string content, JArray edits, List<string> log) => Apply(ReportFormats.Detect(content), content, edits, log);
+
         /// <summary>Применяет правки по порядку. Если одна не прошла, бросает исключение с её номером, и ничего не применяется.</summary>
-        public static string Apply(string content, JArray edits, List<string> log)
+        public static string Apply(IReportFormat format, string content, JArray edits, List<string> log)
         {
             if (edits == null || edits.Count == 0)
                 throw new ReportEditException("Нет правок: передай edits.");
@@ -44,20 +47,20 @@ namespace PilotIntelligentChat.Core.Reports
                     switch (op)
                     {
                         case "replace":
-                            current = Replace(current, Required(edit, "find"), Text(edit, "with"), Flag(edit, "all"), false, out note);
+                            current = Replace(format, current, Required(edit, "find"), Text(edit, "with"), Flag(edit, "all"), false, out note);
                             break;
                         case "script_replace":
-                            current = Replace(current, Required(edit, "find"), Text(edit, "with"), Flag(edit, "all"), true, out note);
+                            current = Replace(format, current, Required(edit, "find"), Text(edit, "with"), Flag(edit, "all"), true, out note);
                             break;
                         case "script_set":
-                            current = ReportXml.SetScript(current, Required(edit, "text"));
+                            current = format.SetScript(current, Required(edit, "text"));
                             note = "скрипт заменён целиком";
                             break;
                         case "set_attributes":
-                            current = SetAttributes(current, Required(edit, "name"), edit["attributes"] as JObject ?? throw new ReportEditException("Нужен объект attributes: имя атрибута → значение (null убирает атрибут)."), out note);
+                            current = SetAttributes(format, current, Required(edit, "name"), edit["attributes"] as JObject ?? throw new ReportEditException("Нужен объект attributes: имя атрибута → значение (null убирает атрибут)."), out note);
                             break;
                         case "element_replace":
-                            current = ReplaceElement(current, Required(edit, "name"), Required(edit, "xml"), out note);
+                            current = ReplaceElement(format, current, Required(edit, "name"), Required(edit, "xml"), out note);
                             structural = true;
                             break;
                         case "element_remove":
@@ -65,11 +68,15 @@ namespace PilotIntelligentChat.Core.Reports
                             structural = true;
                             break;
                         case "element_insert":
-                            current = InsertElement(current, Required(edit, "name"), (string)edit["into"] ?? "Controls", Required(edit, "xml"), (string)edit["before"], (string)edit["after"], out note);
+                            current = format.HasRefs
+                                ? InsertElement(current, Required(edit, "name"), (string)edit["into"] ?? "Controls", Required(edit, "xml"), (string)edit["before"], (string)edit["after"], out note)
+                                : InsertFrxElement(current, Required(edit, "name"), Required(edit, "xml"), (string)edit["before"], (string)edit["after"], out note);
                             structural = true;
                             break;
                         case "renumber":
-                            current = ReportXml.Renumber(current, out var changed);
+                            if (!format.HasRefs)
+                                throw new ReportEditException("Операция renumber есть только у .repx: в .frx номеров Ref нет.");
+                            current = format.Renumber(current, out var changed);
                             note = "номера Ref приведены в порядок (изменено " + changed + ")";
                             break;
                         default:
@@ -87,9 +94,9 @@ namespace PilotIntelligentChat.Core.Reports
                 }
             }
 
-            if (structural || current.IndexOf("Ref=\"new\"", StringComparison.Ordinal) >= 0)
+            if (format.HasRefs && (structural || current.IndexOf("Ref=\"new\"", StringComparison.Ordinal) >= 0))
             {
-                var renumbered = ReportXml.Renumber(current, out var count);
+                var renumbered = format.Renumber(current, out var count);
                 if (count > 0)
                 {
                     current = renumbered;
@@ -113,9 +120,9 @@ namespace PilotIntelligentChat.Core.Reports
 
         // ---- текст ----
 
-        private static string Replace(string content, string find, string with, bool all, bool inScript, out string note)
+        private static string Replace(IReportFormat format, string content, string find, string with, bool all, bool inScript, out string note)
         {
-            var target = inScript ? ReportXml.GetScript(content).Replace("\r\n", "\n") : content;
+            var target = inScript ? format.GetScript(content).Replace("\r\n", "\n") : content;
             var haystack = target;
             var needle = inScript ? find.Replace("\r\n", "\n") : find;
             var positions = new List<int>();
@@ -129,7 +136,7 @@ namespace PilotIntelligentChat.Core.Reports
             var replacement = inScript ? with.Replace("\r\n", "\n") : with;
             var changed = all ? haystack.Replace(needle, replacement) : haystack.Substring(0, positions[0]) + replacement + haystack.Substring(positions[0] + needle.Length);
             note = (all ? positions.Count + " замен" : "1 замена") + (inScript ? " в скрипте" : "");
-            return inScript ? ReportXml.SetScript(content, changed) : changed;
+            return inScript ? format.SetScript(content, changed) : changed;
         }
 
         private static string Cut(string text)
@@ -143,7 +150,7 @@ namespace PilotIntelligentChat.Core.Reports
         private static XmlSpan Find(XmlSpan root, string name) =>
             XmlSpans.FindByName(root, name) ?? throw new ReportEditException("Элемента с Name=\"" + name + "\" нет. Имена смотри в get_report (outline).");
 
-        private static string SetAttributes(string content, string name, JObject attributes, out string note)
+        private static string SetAttributes(IReportFormat format, string content, string name, JObject attributes, out string note)
         {
             var element = Find(XmlSpans.Parse(content), name);
             var tag = content.Substring(element.Start, element.OpenEnd - element.Start);
@@ -164,7 +171,7 @@ namespace PilotIntelligentChat.Core.Reports
                     }
                     continue;
                 }
-                var value = ReportXml.Escape((string)property.Value);
+                var value = format.HasRefs ? ReportXml.Escape((string)property.Value) : EscapeAttribute((string)property.Value);
                 var text = " " + property.Name + "=\"" + value + "\"";
                 if (regex.IsMatch(body))
                     body = regex.Replace(body, m => m.Groups[1].Value + property.Name + "=\"" + value + "\"", 1);
@@ -176,14 +183,14 @@ namespace PilotIntelligentChat.Core.Reports
             return content.Substring(0, element.Start) + (element.SelfClosing ? body.TrimEnd() + " />" : body + ">") + content.Substring(element.OpenEnd);
         }
 
-        private static string ReplaceElement(string content, string name, string xml, out string note)
+        private static string ReplaceElement(IReportFormat format, string content, string name, string xml, out string note)
         {
             var root = XmlSpans.Parse(content);
             var element = Find(root, name);
             if (element == root)
                 throw new ReportEditException("Корневой элемент заменять нельзя.");
             note = name + " заменён";
-            return content.Substring(0, element.Start) + WithTag(xml, element.Tag) + content.Substring(element.End);
+            return content.Substring(0, element.Start) + (format.HasRefs ? WithTag(xml, element.Tag) : OneElement(xml)) + content.Substring(element.End);
         }
 
         private static string RemoveElement(string content, string name, out string note)
@@ -268,6 +275,50 @@ namespace PilotIntelligentChat.Core.Reports
                 sb.Remove(edit.index, edit.from.Length).Insert(edit.index, edit.to);
             note = "в " + name + "/" + into + " добавлен элемент";
             return sb.ToString();
+        }
+
+        /// <summary>В атрибуте FastReport переводы строк пишутся как есть, кавычка и угловые скобки экранируются.</summary>
+        private static string EscapeAttribute(string text) =>
+            (text ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+
+        private static string OneElement(string xml)
+        {
+            var text = xml.Trim();
+            var span = XmlSpans.Parse(text);
+            if (span.Start != 0 || span.End != text.Length)
+                throw new ReportEditException("В xml должен быть ровно один элемент без текста вокруг.");
+            return text;
+        }
+
+        /// <summary>
+        /// .frx: объекты вложены прямо в страницу или полосу (Page1 → Data1 → Text1), списков Controls и Item нет.
+        /// Новый элемент добавляется последним ребёнком элемента <paramref name="name"/> или рядом с соседом before/after.
+        /// </summary>
+        private static string InsertFrxElement(string content, string name, string xml, string before, string after, out string note)
+        {
+            var root = XmlSpans.Parse(content);
+            var element = Find(root, name);
+            var insertion = OneElement(xml);
+            var newName = XmlSpans.Parse(insertion).Attribute("Name");
+            if (newName != null && XmlSpans.FindByName(root, newName) != null)
+                throw new ReportEditException("Элемент с Name=\"" + newName + "\" уже есть: имена в отчёте уникальны.");
+            string result;
+            if (before != null || after != null)
+            {
+                var wanted = before ?? after;
+                var sibling = element.Children.FirstOrDefault(c => c.Attribute("Name") == wanted) ?? throw new ReportEditException("Внутри «" + name + "» нет элемента «" + wanted + "».");
+                var at = before != null ? sibling.Start : sibling.End;
+                result = content.Substring(0, at) + (before != null ? insertion + "\n" : "\n" + insertion) + content.Substring(at);
+            }
+            else if (element.SelfClosing)
+            {
+                var open = content.Substring(element.Start, element.OpenEnd - element.Start);
+                result = content.Substring(0, element.Start) + open.Substring(0, open.Length - 2).TrimEnd() + ">\n" + insertion + "\n</" + element.Tag + ">" + content.Substring(element.End);
+            }
+            else
+                result = content.Substring(0, element.CloseStart) + insertion + "\n" + content.Substring(element.CloseStart);
+            note = "в " + name + " добавлен элемент";
+            return result;
         }
 
         /// <summary>Корневой тег вставляемого XML получает нужное имя (Item1, Item2… в списках DevExpress нумеруются подряд).</summary>

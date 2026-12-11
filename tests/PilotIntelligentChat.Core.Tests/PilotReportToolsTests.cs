@@ -94,7 +94,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             var set = _store.Get((string)json["set"]);
             Assert.Equal(15, set.Rows.Count);
-            Assert.Contains(set.Rows, r => Cells.Text(r[0]) == "Отчет о чатах по проекту" && Cells.Text(r[1]).Contains("Project:RObject"));
+            Assert.Contains(set.Rows, r => Cells.Text(r[0]) == "Отчет о чатах по проекту" && Cells.Text(r[1]) == "repx" && Cells.Text(r[2]).Contains("Project:RObject"));
         }
 
         [Fact]
@@ -219,7 +219,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             var text = await Fail(tools, "open_report", Args(("id", _report.ToString())));
 
-            Assert.Contains("нет файла .repx", text);
+            Assert.Contains("нет файла отчёта", text);
             Assert.Contains("план.pdf", text);
         }
 
@@ -384,7 +384,7 @@ namespace PilotIntelligentChat.Core.Tests
         // ---- справка ----
 
         [Fact]
-        public async Task Help_has_the_four_topics_and_refuses_others()
+        public async Task Help_has_all_topics_and_refuses_others()
         {
             var (tools, _, _) = Create();
 
@@ -395,7 +395,7 @@ namespace PilotIntelligentChat.Core.Tests
                 Assert.True(result.Text.Length > 500, topic);
             }
             Assert.Contains("КАК РАБОТАТЬ", (await Run(tools, "report_help", Args())).Text);
-            Assert.Contains("Можно: workflow, format, script, api", await Fail(tools, "report_help", Args(("topic", "магия"))));
+            Assert.Contains("Можно: workflow, frx, frx_script, frx_api, format, script, api", await Fail(tools, "report_help", Args(("topic", "магия"))));
         }
 
         // ---- сохранить ----

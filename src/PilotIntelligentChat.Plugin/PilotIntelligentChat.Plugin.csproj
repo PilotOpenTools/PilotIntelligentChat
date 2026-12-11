@@ -60,7 +60,7 @@
     <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="PilotCore" />
     <Compile Include="..\PilotIntelligentChat.Markup\**\*.cs" Exclude="..\PilotIntelligentChat.Markup\obj\**;..\PilotIntelligentChat.Markup\bin\**" LinkBase="PilotMarkup" />
     <Compile Include="..\PilotIntelligentChat.Pdf\**\*.cs" Exclude="..\PilotIntelligentChat.Pdf\obj\**;..\PilotIntelligentChat.Pdf\bin\**" LinkBase="PilotPdf" />
-    <EmbeddedResource Include="..\PilotIntelligentChat.Core\Reports\Samples\*.repx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\PilotIntelligentChat.Core\Reports\Samples\*.repx;..\PilotIntelligentChat.Core\Reports\Samples\*.frx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Сборки, которые NuGet копирует рядом с модулем (PdfPig и её зависимости), вшиваются ресурсами: в папке модуля остаётся один файл.

@@ -21,14 +21,18 @@ namespace PilotIntelligentChat.Core.Reports
             Name = name;
             Content = content;
             BaseContent = content;
+            Format = ReportFormats.Detect(content);
         }
+
+        /// <summary>Формат файла: DevExpress (.repx) или FastReport (.frx). Определяется по тексту при открытии и не меняется.</summary>
+        public IReportFormat Format { get; }
 
         public string Id { get; }
 
         /// <summary>Имя отчёта: объект в Pilot, образец или имя нового.</summary>
         public string Name { get; set; }
 
-        /// <summary>Имя файла .repx; для отчёта из Pilot оно же при сохранении (новая версия файла).</summary>
+        /// <summary>Имя файла отчёта (.repx или .frx); для отчёта из Pilot оно же при сохранении (новая версия файла).</summary>
         public string FileName { get; set; }
 
         public string Content { get; private set; }
@@ -47,7 +51,7 @@ namespace PilotIntelligentChat.Core.Reports
         /// <summary>Объект отчёта в Pilot, из которого открыта копия.</summary>
         public Guid? ObjectId { get; set; }
 
-        /// <summary>Файл .repx объекта на момент открытия: при сохранении сверяется, не изменил ли его кто-то ещё.</summary>
+        /// <summary>Файл отчёта объекта на момент открытия: при сохранении сверяется, не изменил ли его кто-то ещё.</summary>
         public Guid? FileId { get; set; }
 
         public int Revision { get; private set; }
@@ -133,14 +137,16 @@ namespace PilotIntelligentChat.Core.Reports
         public List<string> Preview { get; } = new List<string>();
         public bool Any => XmlAdded + XmlRemoved + ScriptAdded + ScriptRemoved > 0;
 
-        public static ReportDiff Compare(string before, string after)
+        public static ReportDiff Compare(string before, string after) => Compare(ReportFormats.Detect(after), before, after);
+
+        public static ReportDiff Compare(IReportFormat format, string before, string after)
         {
             var diff = new ReportDiff();
             string Script(string text)
             {
                 try
                 {
-                    return ReportXml.GetScript(text).Replace("\r\n", "\n");
+                    return format.GetScript(text).Replace("\r\n", "\n");
                 }
                 catch (FormatException)
                 {
@@ -148,7 +154,7 @@ namespace PilotIntelligentChat.Core.Reports
                 }
             }
 
-            Lines(ReportXml.WithoutScript(before), ReportXml.WithoutScript(after), "XML", out var xmlAdded, out var xmlRemoved, diff.Preview);
+            Lines(format.WithoutScript(before), format.WithoutScript(after), "XML", out var xmlAdded, out var xmlRemoved, diff.Preview);
             Lines(Script(before), Script(after), "скрипт", out var scriptAdded, out var scriptRemoved, diff.Preview);
             diff.XmlAdded = xmlAdded;
             diff.XmlRemoved = xmlRemoved;
