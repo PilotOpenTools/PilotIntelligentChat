@@ -262,7 +262,7 @@ namespace FastReport
 
             Assert.Contains("Text=\"Тома &amp; &quot;работы&quot; &lt;все&gt;\"", result);
             Assert.DoesNotContain("14pt, style=Bold", result);
-            Assert.Empty(ReportFormats.Frx.Validate(result).Where(i => i.IsError));
+            Assert.DoesNotContain(ReportFormats.Frx.Validate(result), i => i.IsError);
         }
 
         [Fact]
@@ -280,7 +280,7 @@ namespace FastReport
             Assert.True(before.IndexOf("Text7", StringComparison.Ordinal) < before.IndexOf("Text4", StringComparison.Ordinal));
             Assert.True(into.IndexOf("Text6", StringComparison.Ordinal) < into.IndexOf("Text7", StringComparison.Ordinal));
             Assert.DoesNotContain("Text7", removed);
-            Assert.Empty(ReportFormats.Frx.Validate(after).Where(i => i.IsError));
+            Assert.DoesNotContain(ReportFormats.Frx.Validate(after), i => i.IsError);
         }
 
         [Fact]
