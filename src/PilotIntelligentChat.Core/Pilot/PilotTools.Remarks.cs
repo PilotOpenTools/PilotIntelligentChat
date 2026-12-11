@@ -23,13 +23,13 @@ namespace PilotIntelligentChat.Core.Pilot
             const string g = PilotToolGroups.Remarks;
 
             yield return ReadTool(g, "get_page_image",
-                "Страница документа (XPS) картинкой, чтобы увидеть чертёж, штамп, подписи, рисунки. Нужна модель с поддержкой изображений. Координаты замечаний ставятся в пикселях этой картинки: используй те же page и scale.",
+                "Страница документа (XPS или PDF) картинкой, чтобы увидеть чертёж, штамп, подписи, рисунки. Нужна модель с поддержкой изображений. Координаты замечаний ставятся в пикселях этой картинки: используй те же page и scale.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID документа"),
                     ["page"] = Num("Номер страницы с 1, по умолчанию 1"),
                     ["scale"] = new JObject { ["type"] = "number", ["description"] = "Пикселей на единицу страницы: 0.5-4, по умолчанию " + DefaultPageScale.ToString(CultureInfo.InvariantCulture) + ". Мелкий текст и чертежи: 2-3" },
-                    ["file"] = Str("Имя XPS-файла, если их несколько"),
+                    ["file"] = Str("Имя файла, если их несколько"),
                 }, "id"), PageImageAsync);
 
             var remarks = new JObject
@@ -70,12 +70,12 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["type"] = Str("Тип замечания, по умолчанию doc_issue"),
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания в документах (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (выделение, подчёркивание, зачёркивание). Фигуры: shapes в пикселях картинки get_page_image с тем же scale. Пачкой из набора: set с колонками id, comment, find, page, style, color.",
+                "Нарисовать замечания в документах (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (выделение, подчёркивание, зачёркивание). Фигуры: shapes в пикселях картинки get_page_image с тем же scale. Пачкой: set с колонками id, comment, find, page, style, color.",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
                     ["set"] = Str("Вместо items: набор, одна строка = одно замечание к тексту"),
-                    ["scale"] = new JObject { ["type"] = "number", ["description"] = "Масштаб картинки, по которой заданы пиксели фигур, по умолчанию " + DefaultPageScale.ToString(CultureInfo.InvariantCulture) },
+                    ["scale"] = new JObject { ["type"] = "number", ["description"] = "Масштаб картинки get_page_image, по умолчанию " + DefaultPageScale.ToString(CultureInfo.InvariantCulture) },
                     ["dryRun"] = Flag("Только показать, что будет нарисовано"),
                 }), AddRemarksAsync);
         }
@@ -196,8 +196,12 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["scale"] = Math.Round(image.Scale, 3),
                 ["pageWidth"] = Math.Round(image.PageWidth, 1),
                 ["pageHeight"] = Math.Round(image.PageHeight, 1),
-                ["note"] = "Координаты x и y в пикселях картинки, начало слева сверху. Для замечаний передавай тот же page и scale=" + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + ".",
+                ["note"] = "Координаты x и y в пикселях картинки, начало слева сверху. " + (image.Kind == "pdf"
+                    ? "Это PDF: замечания на него пока не рисуются (только на XPS)."
+                    : "Для замечаний передавай тот же page и scale=" + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + "."),
             };
+            if (image.Kind == "pdf")
+                answer["kind"] = "pdf";
             return McpToolResult.OkWithImages(answer.ToString(Newtonsoft.Json.Formatting.None), new[] { new ToolImage("image/png", image.Png, caption) });
         }
 

@@ -23,6 +23,10 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
+    <!-- Картинки страниц PDF: встроенный в Windows 10 рендер Windows.Data.Pdf. Пакет даёт только описания типов (winmd) для компиляции, во время работы их предоставляет система. -->
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
     <!-- Чтение текста PDF (PdfPig, Apache-2.0, чистый C#): сборки вшиваются в ext2-сборку, см. цель EmbedLibraries ниже. -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <!-- Формат замечаний Pilot (Markup): компилируемся против библиотек ASCON, во время работы берём те, что уже загружены в клиенте. -->

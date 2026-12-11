@@ -93,6 +93,21 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal(2, gateway.LastImageScale);
         }
 
+        [Fact]
+        public async Task A_pdf_page_says_that_remarks_cannot_be_drawn_on_it_yet()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.PageImageResult = new PageImage { Png = new byte[] { 0x89, 1 }, FileName = "чертёж.pdf", Kind = "pdf", Page = 1, Pages = 2, PixelWidth = 1190, PixelHeight = 1684, Scale = 1.5, PageWidth = 793, PageHeight = 1122 };
+
+            var result = await Run(tools, "get_page_image", new JObject { ["id"] = _document.ToString() });
+
+            Assert.False(result.IsError, result.Text);
+            var json = JObject.Parse(result.Text);
+            Assert.Equal("pdf", (string)json["kind"]);
+            Assert.Contains("PDF", (string)json["note"]);
+            Assert.DoesNotContain("scale=", (string)json["note"]);
+        }
+
         [Theory]
         [InlineData(-1, 1.5)]
         [InlineData(0.1, 0.5)]

@@ -376,6 +376,9 @@ namespace PilotIntelligentChat.Core.Pilot
         public byte[] Png { get; set; }
         public string FileName { get; set; }
 
+        /// <summary>Из какого файла страница: «xps» (по умолчанию) или «pdf». На PDF замечания пока не рисуются.</summary>
+        public string Kind { get; set; } = "xps";
+
         /// <summary>Номер страницы с 1 и число страниц.</summary>
         public int Page { get; set; }
 

@@ -34,29 +34,41 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public byte[] Bytes;
         }
 
-        private async Task<XpsFile> LoadXpsAsync(IDataObject document, string fileName, CancellationToken cancellation)
-        {
-            RequireFiles();
-            var files = await OnUi(() => document.Files.ToList()).ConfigureAwait(false);
-            var xps = files.Where(f => f.Name.EndsWith(".xps", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".oxps", StringComparison.OrdinalIgnoreCase)).ToList();
-            var picked = string.IsNullOrWhiteSpace(fileName)
-                ? xps.FirstOrDefault()
-                : xps.FirstOrDefault(f => string.Equals(f.Name, fileName, StringComparison.OrdinalIgnoreCase)) ?? xps.FirstOrDefault(f => f.Name.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (picked == null)
-                throw new PilotToolException("У документа нет XPS-файла" + (files.Count > 0 ? " (есть: " + string.Join(", ", files.Take(10).Select(f => f.Name)) + ")" : "") +
-                                             ". Страницы и текст для замечаний пока берутся только из XPS.");
-            if (picked.Size > MaxXpsBytes)
-                throw new PilotToolException("Файл «" + picked.Name + "» больше " + MaxXpsBytes / 1048576 + " МБ: страница не строится.");
+        private static readonly string[] XpsExtensions = { ".xps", ".oxps" };
 
-            using (var memory = new MemoryStream((int)Math.Min(picked.Size, int.MaxValue)))
+        /// <summary>Файл по имени (точному или части) среди файлов с нужными расширениями; без имени первый.</summary>
+        private static IFile PickByName(IList<IFile> files, string fileName, params string[] extensions)
+        {
+            var candidates = files.Where(f => extensions.Any(e => f.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase))).ToList();
+            return string.IsNullOrWhiteSpace(fileName)
+                ? candidates.FirstOrDefault()
+                : candidates.FirstOrDefault(f => string.Equals(f.Name, fileName, StringComparison.OrdinalIgnoreCase)) ?? candidates.FirstOrDefault(f => f.Name.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private async Task<byte[]> DownloadFileAsync(IFile file, CancellationToken cancellation)
+        {
+            if (file.Size > MaxXpsBytes)
+                throw new PilotToolException("Файл «" + file.Name + "» больше " + MaxXpsBytes / 1048576 + " МБ: страница не строится.");
+            using (var memory = new MemoryStream((int)Math.Min(file.Size, int.MaxValue)))
             {
-                await StreamFileAsync(picked, (buffer, count) =>
+                await StreamFileAsync(file, (buffer, count) =>
                 {
                     memory.Write(buffer, 0, count);
                     return Task.FromResult(0);
                 }, cancellation).ConfigureAwait(false);
-                return new XpsFile { File = picked, Bytes = memory.ToArray() };
+                return memory.ToArray();
             }
+        }
+
+        private async Task<XpsFile> LoadXpsAsync(IDataObject document, string fileName, CancellationToken cancellation)
+        {
+            RequireFiles();
+            var files = await OnUi(() => document.Files.ToList()).ConfigureAwait(false);
+            var picked = PickByName(files, fileName, XpsExtensions);
+            if (picked == null)
+                throw new PilotToolException("У документа нет XPS-файла" + (files.Count > 0 ? " (есть: " + string.Join(", ", files.Take(10).Select(f => f.Name)) + ")" : "") +
+                                             ". Замечания рисуются только на XPS, а страницу PDF можно посмотреть через get_page_image.");
+            return new XpsFile { File = picked, Bytes = await DownloadFileAsync(picked, cancellation).ConfigureAwait(false) };
         }
 
         private static List<XpsPageSize> PageSizes(XpsFile xps, string documentName)
@@ -77,6 +89,14 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             var document = await LoadOneAsync(documentId).ConfigureAwait(false);
             var name = await OnUi(() => document.DisplayName).ConfigureAwait(false);
+
+            // XPS предпочтительнее: на нём можно рисовать замечания. PDF берётся, если XPS нет или файл назван явно.
+            RequireFiles();
+            var files = await OnUi(() => document.Files.ToList()).ConfigureAwait(false);
+            var pdf = PickByName(files, fileName, ".pdf");
+            if (pdf != null && (PickByName(files, fileName, XpsExtensions) == null))
+                return await GetPdfPageImageAsync(pdf, name, page, scale, cancellation).ConfigureAwait(false);
+
             var xps = await LoadXpsAsync(document, fileName, cancellation).ConfigureAwait(false);
             var sizes = PageSizes(xps, name);
             if (page > sizes.Count)
@@ -105,6 +125,38 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 Scale = effective,
                 PageWidth = size.Width,
                 PageHeight = size.Height,
+            };
+        }
+
+        private async Task<PageImage> GetPdfPageImageAsync(IFile pdf, string documentName, int page, double scale, CancellationToken cancellation)
+        {
+            var bytes = await DownloadFileAsync(pdf, cancellation).ConfigureAwait(false);
+            PdfPageRenderer.Rendered rendered;
+            try
+            {
+                rendered = await PdfPageRenderer.RenderAsync(bytes, page, scale, MaxImageSide).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is TypeLoadException || ex is FileNotFoundException || ex is DllNotFoundException || ex is EntryPointNotFoundException || ex is PlatformNotSupportedException)
+            {
+                throw new PilotToolException("Рендер PDF встроен в Windows 10 и новее, на этом компьютере он недоступен (" + ex.GetType().Name + ").");
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException || ex is IOException || ex is InvalidOperationException || ex is ArgumentException || ex is UnauthorizedAccessException)
+            {
+                throw new PilotToolException("PDF «" + pdf.Name + "» (" + documentName + ") не открылся: файл повреждён, защищён паролем или это не PDF (" + ex.Message.Trim() + ").");
+            }
+
+            return new PageImage
+            {
+                Png = rendered.Png,
+                FileName = pdf.Name,
+                Kind = "pdf",
+                Page = page,
+                Pages = rendered.Pages,
+                PixelWidth = rendered.PixelWidth,
+                PixelHeight = rendered.PixelHeight,
+                Scale = rendered.Scale,
+                PageWidth = rendered.PageWidth,
+                PageHeight = rendered.PageHeight,
             };
         }
 

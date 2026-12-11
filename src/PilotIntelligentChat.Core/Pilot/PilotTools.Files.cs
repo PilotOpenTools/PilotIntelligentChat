@@ -51,7 +51,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(dup), FindDuplicatesAsync);
 
             yield return ReadTool(g, "doc_text",
-                "Текст документа Pilot: файл объекта (txt, csv, json, xml, html, docx, pptx, xlsx, xps; PDF только если подключён). page выбирает страницу, лист или слайд; длинный текст читай частями через offset.",
+                "Текст документа Pilot: файл объекта (txt, csv, json, xml, html, docx, pptx, xlsx, xps, pdf; у скана текста нет, смотри get_page_image). page выбирает страницу, лист или слайд; длинный текст читай частями через offset.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID объекта с файлом"),
