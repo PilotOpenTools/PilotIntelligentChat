@@ -17,6 +17,7 @@ using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests
 {
+    [Collection("DocumentReader.PdfReader")] // статическое свойство PdfReader: тесты, которые его меняют, идут по очереди
     public sealed class PilotFileToolsTests : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "pic-files-" + Guid.NewGuid().ToString("N"));

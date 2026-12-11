@@ -45,6 +45,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
         {
             var ui = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             Selection = new SelectionState();
+            PdfSupport.Install();
 
             var builder = new ChatHostBuilder(PilotProfile.Create(), ui)
                 .Context(new ChatContext(clientInfo?.ConnectionString?.AbsolutePath.Trim('/'), clientInfo?.ConnectionString?.Host))

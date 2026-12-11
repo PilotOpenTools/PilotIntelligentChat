@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Текст PDF для doc_text и doc_search. Читает библиотека PdfPig (Apache-2.0, чистый C#, без родных библиотек).
+       В модуль клиента исходники попадают так же, как Core и Markup; сами сборки PdfPig модуль вшивает в ext2-сборку и подгружает при первом
+       обращении к PDF (см. EmbeddedLibraries в Plugin): в папке модуля по-прежнему один файл. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>PilotIntelligentChat.Pdf</RootNamespace>
+    <AssemblyName>PilotIntelligentChat.Pdf</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <ProjectReference Include="..\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj" />
+  </ItemGroup>
+
+</Project>

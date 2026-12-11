@@ -23,6 +23,8 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
+    <!-- Чтение текста PDF (PdfPig, Apache-2.0, чистый C#): сборки вшиваются в ext2-сборку, см. цель EmbedLibraries ниже. -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <!-- Формат замечаний Pilot (Markup): компилируемся против библиотек ASCON, во время работы берём те, что уже загружены в клиенте. -->
     <PackageReference Include="Ascon.Pilot.Server.Api" Version="26.20.0">
       <ExcludeAssets>runtime</ExcludeAssets>
@@ -53,8 +55,18 @@
   <ItemGroup>
     <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="PilotCore" />
     <Compile Include="..\PilotIntelligentChat.Markup\**\*.cs" Exclude="..\PilotIntelligentChat.Markup\obj\**;..\PilotIntelligentChat.Markup\bin\**" LinkBase="PilotMarkup" />
+    <Compile Include="..\PilotIntelligentChat.Pdf\**\*.cs" Exclude="..\PilotIntelligentChat.Pdf\obj\**;..\PilotIntelligentChat.Pdf\bin\**" LinkBase="PilotPdf" />
     <EmbeddedResource Include="..\PilotIntelligentChat.Core\Reports\Samples\*.repx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- Сборки, которые NuGet копирует рядом с модулем (PdfPig и её зависимости), вшиваются ресурсами: в папке модуля остаётся один файл.
+       Достаёт их EmbeddedLibraries (событие AssemblyResolve) только если клиент не нашёл подходящую версию сам. -->
+  <Target Name="EmbedLibraries" BeforeTargets="AssignTargetPaths;GenerateAdditionalSources" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <LibraryToEmbed Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
+      <EmbeddedResource Include="@(LibraryToEmbed)" LogicalName="PilotIntelligentChat.Libs.%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
 
   <!-- Мост нужен только внешним движкам (OpenCode, Goose). Собираем его вместе с модулем и кладём в подпапку bridge. -->
   <ItemGroup>
