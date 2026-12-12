@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Пакет NuGet только с исходниками: контракт, через который другие модули Pilot отдают чату свои инструменты
+    (IChatToolSource, IChatToolBuilder, ChatToolSources, ToolArgs, ToolFailure, ConfirmationRequest).
+    Файлы попадают в проект потребителя как Compile (contentFiles) и собираются в его сборку. Общей сборки нет: клиент Pilot
+    грузит модули по порядку имён папок, а модуль, который ссылается на ещё не загруженную сборку, не стартует.
+    Связь с чатом идёт строками через данные домена приложения (см. SharedToolSources), порядок загрузки не важен.
+    Исходники те же, что в модуле чата (подмодуль external/NetIntelligentChat): расхождения контракта и чата исключены.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PackageId>PilotIntelligentChat.Contracts</PackageId>
+    <Description>Контракт для модулей Pilot, которые подключают свои инструменты к чату с ИИ (PilotIntelligentChat). Пакет с исходниками: файлы компилируются в сборку вашего модуля, общей сборки нет.</Description>
+    <PackageTags>pilot;pilot-ice;ai;chat;tools;contentFiles</PackageTags>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <ContentTargetFolders>contentFiles</ContentTargetFolders>
+    <!-- NU5128: в пакете нет lib/ и ref/ - так и задумано, сборки в пакете нет -->
+    <NoWarn>$(NoWarn);NU5128;NU5131</NoWarn>
+  </PropertyGroup>
+
+  <Import Project="ContractSources.props" />
+
+  <ItemGroup>
+    <!-- Newtonsoft.Json уже загружен клиентом: потребитель не должен копировать его в свой zip -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="@(ContractSource)"
+             Pack="true"
+             PackagePath="contentFiles/cs/any/PilotIntelligentChat.Contracts/"
+             BuildAction="Compile"
+             PackageCopyToOutput="false"
+             CopyToOutputDirectory="Never"
+             Visible="false" />
+  </ItemGroup>
+
+</Project>
