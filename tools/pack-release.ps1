@@ -15,18 +15,35 @@ New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 dotnet pack src/PilotIntelligentChat.Contracts/PilotIntelligentChat.Contracts.csproj -c Release --no-build -nologo -o $artifacts
 if ($LASTEXITCODE -ne 0) { throw "dotnet pack завершился с кодом $LASTEXITCODE" }
 
-# Модуль клиента: одна ext2-сборка, мост для внешних движков в подпапке bridge, лицензия и уведомления о сторонних компонентах
+# Модуль клиента, как архив PilotLookUp.zip: файлы лежат прямо в корне архива, без внешней папки и без .pdb.
+# Такой архив можно распаковать в папку Development клиента или выбрать при загрузке расширения на сервер.
+# Состав: одна ext2-сборка, мост для внешних движков в подпапке bridge, лицензия и уведомления о сторонних компонентах.
 $out = Join-Path $root 'src/PilotIntelligentChat.Plugin/bin/Release/net48'
-$stage = Join-Path $artifacts 'stage/PilotIntelligentChat'
+$stage = Join-Path $artifacts 'stage'
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'bridge') | Out-Null
 Copy-Item (Join-Path $out 'PilotIntelligentChat.ext2.dll') $stage
-Copy-Item (Join-Path $out 'PilotIntelligentChat.ext2.pdb') $stage -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $out 'bridge/*') (Join-Path $stage 'bridge')
+Copy-Item (Join-Path $out 'bridge/*') (Join-Path $stage 'bridge') -Exclude *.pdb
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $stage
 Copy-Item licenses (Join-Path $stage 'licenses') -Recurse
 Get-ChildItem -Recurse $stage | Where-Object { -not $_.PSIsContainer } | Select-Object FullName, Length | Format-Table -AutoSize
-Compress-Archive -Path $stage -DestinationPath (Join-Path $artifacts "PilotIntelligentChat-module-$version.zip") -Force
-Remove-Item (Join-Path $artifacts 'stage') -Recurse -Force
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zipPath = Join-Path $artifacts 'PilotIntelligentChat.zip'
+[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+Remove-Item $stage -Recurse -Force
+
+# Проверка архива: версия сборки равна Version, сборка лежит в корне, нет .pdb и обратных слэшей в путях
+$dllVersion = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path (Join-Path $out 'PilotIntelligentChat.ext2.dll'))).Version.ToString()
+$expected = ($version -replace '-.*$', '') + '.0'
+if ($dllVersion -ne $expected) { throw "Версия PilotIntelligentChat.ext2.dll $dllVersion, ожидалась $expected (Version $version)" }
+$zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+$entries = @($zip.Entries | ForEach-Object { $_.FullName })
+$zip.Dispose()
+$entries | ForEach-Object { Write-Host $_ }
+if ('PilotIntelligentChat.ext2.dll' -notin $entries) { throw 'В корне архива нет PilotIntelligentChat.ext2.dll' }
+if ('bridge/nic-bridge.exe' -notin $entries) { throw 'В архиве нет bridge/nic-bridge.exe' }
+if (@($entries | Where-Object { $_ -like '*.pdb' }).Count -gt 0) { throw 'В архив попали .pdb' }
+if (@($entries | Where-Object { $_ -like '*\*' }).Count -gt 0) { throw 'В путях архива есть обратные слэши' }
 
 # Контрольные суммы всех файлов релиза
 $sums = Get-ChildItem $artifacts -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name |

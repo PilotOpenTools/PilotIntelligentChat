@@ -7,3 +7,6 @@ obj/
 packages/
 *.nupkg
 TestResults/
+
+# Файлы релиза, их собирает tools/pack-release.ps1
+artifacts/

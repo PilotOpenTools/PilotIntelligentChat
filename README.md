@@ -29,8 +29,8 @@
 
 ## Установка
 
-1. Скачайте `PilotIntelligentChat-module-<версия>.zip` со страницы [Releases](https://github.com/PilotOpenTools/PilotIntelligentChat/releases) или соберите сами, см. ниже.
-2. Распакуйте папку `PilotIntelligentChat` в `%LocalAppData%\ASCON\Pilot-ICE Enterprise\Development\` (для режима разработчика) либо в каталог модулей по принятой у вас схеме. В папке должны лежать `PilotIntelligentChat.ext2.dll` и подпапка `bridge`.
+1. Скачайте `PilotIntelligentChat.zip` со страницы [Releases](https://github.com/PilotOpenTools/PilotIntelligentChat/releases) или соберите сами, см. ниже. Пакет контракта для сторонних модулей `PilotIntelligentChat.Contracts` лежит там же файлом `.nupkg`.
+2. Создайте папку `PilotIntelligentChat` в `%LocalAppData%\ASCON\Pilot-ICE Enterprise\Development\` (для режима разработчика) и распакуйте в неё архив: файлы лежат прямо в корне архива, как у других модулей. В папке должны оказаться `PilotIntelligentChat.ext2.dll` и подпапка `bridge`.
 3. Перезапустите клиент. В главном меню появится пункт «Чат с ИИ».
 4. Откройте «Настройки» (кнопка слева внизу): вкладка «Модель», выберите шаблон провайдера, вставьте ключ, нажмите «Получить список» и выберите модель, затем «Проверить подключение». Файлы, сеть и расширения включаются на вкладках «Доступ» и «Расширения».
 
