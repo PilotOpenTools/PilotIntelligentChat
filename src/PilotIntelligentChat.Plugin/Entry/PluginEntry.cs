@@ -1,17 +1,26 @@
 using System.ComponentModel.Composition;
+using System.Linq;
 using Ascon.Pilot.SDK;
 using Ascon.Pilot.SDK.Menu;
 using Ascon.Pilot.SDK.Toolbar;
 using NetIntelligentChat.Wpf;
 using PilotIntelligentChat.Plugin.Hosting;
+using PilotOpenTools.Menu;
 using PilotIntelligentChat.Plugin.Pilot;
 
 namespace PilotIntelligentChat.Plugin.Entry
 {
-    /// <summary>Точка входа модуля: главное меню создаётся при старте клиента, поэтому хост поднимается вместе с ним.</summary>
+    /// <summary>
+    /// Точка входа модуля: главное меню создаётся при старте клиента, поэтому хост поднимается вместе с ним.
+    /// Пункт «Чат с ИИ» лежит в общей выпадающей кнопке «PilotOpenTools» (её делят все расширения PilotOpenTools, см. <see cref="OpenToolsMenu"/>).
+    /// </summary>
     [Export(typeof(IMenu<MainViewContext>))]
     public sealed class ChatMainMenu : IMenu<MainViewContext>
     {
+        private const string ItemId = "Chat";
+        /// <summary>Имя пункта в главном меню (AutomationId для тестов интерфейса): OpenTools_10_Chat.</summary>
+        public static readonly string OpenItem = OpenToolsMenu.ItemName(OpenToolsMenu.RankChat, ItemId);
+
         [ImportingConstructor]
         public ChatMainMenu(IObjectsRepository repository,
             ITabServiceProvider tabs,
@@ -30,12 +39,12 @@ namespace PilotIntelligentChat.Plugin.Entry
 
         public void Build(IMenuBuilder builder, MainViewContext context)
         {
-            builder.AddItem(UiIds.MenuOpen, builder.Count).WithHeader(PilotProfile.Title);
+            OpenToolsMenu.AddItem(builder, OpenToolsMenu.RankChat, ItemId, PilotProfile.Title, OpenToolsIcons.Chat);
         }
 
         public void OnMenuItemClick(string name, MainViewContext context)
         {
-            if (name == UiIds.MenuOpen)
+            if (name == OpenItem)
                 PilotChatHost.Current?.OpenChat();
         }
     }
@@ -54,13 +63,32 @@ namespace PilotIntelligentChat.Plugin.Entry
         }
     }
 
+    /// <summary>
+    /// Контекстное меню объектов: запоминает выбранное и добавляет пункт «Спросить у ИИ» (значок-облачко) в общий блок PilotOpenTools после разделителя,
+    /// рядом с пунктами других расширений организации (см. <see cref="OpenToolsMenu"/>). Пункт открывает чат с началом вопроса про выбранное.
+    /// </summary>
     [Export(typeof(IMenu<ObjectsViewContext>))]
     public sealed class SelectionContextMenu : IMenu<ObjectsViewContext>
     {
-        public void Build(IMenuBuilder builder, ObjectsViewContext context) => PilotChatHost.Current?.Selection.Update(context, "контекстное меню");
+        private const string AskItemId = "Ask";
+
+        /// <summary>Имя пункта «Спросить у ИИ» (AutomationId для тестов интерфейса): OpenToolsCtx_10_Ask.</summary>
+        public static readonly string AskItem = OpenToolsMenu.ContextItemName(OpenToolsMenu.RankChat, AskItemId);
+
+        public void Build(IMenuBuilder builder, ObjectsViewContext context)
+        {
+            var host = PilotChatHost.Current;
+            if (host == null)
+                return;
+            host.Selection.Update(context, "контекстное меню");
+            if (context?.SelectedObjects != null && context.SelectedObjects.Any())
+                OpenToolsMenu.AddContextItem(builder, OpenToolsMenu.RankChat, AskItemId, PilotProfile.AskTitle, OpenToolsIcons.Ask);
+        }
 
         public void OnMenuItemClick(string name, ObjectsViewContext context)
         {
+            if (name == AskItem)
+                PilotChatHost.Current?.AskAboutSelection(context);
         }
     }
 
