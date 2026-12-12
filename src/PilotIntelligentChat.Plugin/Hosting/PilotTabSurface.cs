@@ -11,6 +11,9 @@ namespace PilotIntelligentChat.Plugin.Hosting
     {
         private readonly ITabServiceProvider _tabs;
 
+        /// <summary>Представление чата, переданное клиенту при первом открытии (нужно, чтобы вписать текст в поле ввода).</summary>
+        public FrameworkElement View { get; private set; }
+
         public PilotTabSurface(ITabServiceProvider tabs)
         {
             _tabs = tabs ?? throw new ArgumentNullException(nameof(tabs));
@@ -24,6 +27,10 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public void Activate(string title) => _tabs.ActivateTabPage(title);
 
-        public void Open(string title, FrameworkElement view) => _tabs.OpenTabPage(title, view, true);
+        public void Open(string title, FrameworkElement view)
+        {
+            View = view;
+            _tabs.OpenTabPage(title, view, true);
+        }
     }
 }

@@ -4,6 +4,16 @@
 
 ## [Не выпущено]
 
+## [0.2.0] - 2026-12-12
+
+### Добавлено
+
+- Пункт «Спросить у ИИ» в контекстном меню объектов (значок-облачко, в общем блоке PilotOpenTools после разделителя вместе с пунктами других расширений): открывает чат и вписывает в поле ввода начало вопроса про выбранное, например «Про выбранный объект «Проекты 2014»: ». Сообщение отправляет сам человек.
+
+### Изменено
+
+- Пункт «Чат с ИИ» лежит в общей выпадающей кнопке «PilotOpenTools» главного меню, в которой собраны все расширения PilotOpenTools, и получил логотип проекта (тот же, что значок репозитория). AutomationId пункта теперь `OpenTools_10_Chat` (был `PilotChatOpen`): тесты интерфейса сначала открывают «PilotOpenTools».
+
 ## [0.1.0] - 2026-12-12
 
 Первый выпуск, версия 0.1.0.
@@ -25,5 +35,6 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.1.0...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/releases/tag/v0.1.0

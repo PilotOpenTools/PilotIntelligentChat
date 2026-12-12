@@ -15,6 +15,9 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public const string Title = "Чат с ИИ";
 
+        /// <summary>Пункт контекстного меню объектов: открыть чат с вопросом про выбранное.</summary>
+        public const string AskTitle = "Спросить у ИИ";
+
         public static ChatProfile Create()
         {
             // Тексты окна написаны по-английски (это ключи) и переводятся на русский по таблице PilotRussian; язык интерфейса выбирает сам чат.
@@ -27,7 +30,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             ProductId = ProductId,
             AppName = "Pilot",
             Title = Title,
-            Version = "0.1.0",
+            Version = "0.2.0",
             ToolServerName = "pilot",
             AutomationPrefix = "PilotChat",
             SecretEnvironmentPrefixes = new[] { "PILOT_" },
