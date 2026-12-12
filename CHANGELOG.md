@@ -4,6 +4,8 @@
 
 ## [Не выпущено]
 
+## [0.1.0] - 2026-12-12
+
 Первый выпуск, версия 0.1.0.
 
 ### Добавлено
@@ -23,4 +25,5 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/commits/main
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/releases/tag/v0.1.0
