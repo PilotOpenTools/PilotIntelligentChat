@@ -7,6 +7,8 @@
     <Authors>mahach666</Authors>
     <Copyright>Copyright (c) 2026 mahach666</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/PilotOpenTools/PilotIntelligentChat</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/PilotOpenTools/PilotIntelligentChat</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
@@ -14,6 +16,9 @@
     <IsPackable>false</IsPackable>
     <!-- Сборка net48 на Linux (проверка в облаке) требует этого флага, на Windows он ничего не меняет -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Исходники для отладчика пользователя: SourceLink входит в .NET SDK, нужны адрес репозитория, коммит и встраивание -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 

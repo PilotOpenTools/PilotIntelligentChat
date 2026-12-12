@@ -50,14 +50,15 @@ jobs:
           path: ui-preview/*.png
           if-no-files-found: ignore
 
-      - name: Пакет контракта для сторонних модулей
-        run: dotnet pack src/PilotIntelligentChat.Contracts/PilotIntelligentChat.Contracts.csproj -c Release --no-build -nologo -o package-contracts
+      - name: Файлы релиза
+        shell: pwsh
+        run: ./tools/pack-release.ps1
 
       - name: Пакет контракта подключается как чужой модуль
         shell: pwsh
         run: |
           # Проект-потребитель берёт пакет из папки с .nupkg через PackageReference, как это делает чужой модуль.
-          dotnet build tests/PackageConsumer -c Release -nologo -warnaserror "-p:ContractsFeed=$PWD/package-contracts"
+          dotnet build tests/PackageConsumer -c Release -nologo -warnaserror "-p:ContractsFeed=$PWD/artifacts"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # В выходной папке не должно быть ни сборки чата, ни Newtonsoft.Json: у модуля нет общей сборки, а Newtonsoft уже загружен клиентом.
           $files = Get-ChildItem "tests/PackageConsumer/bin/Release/net48" -Filter *.dll | ForEach-Object { $_.Name }
@@ -66,33 +67,14 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: PilotIntelligentChat.Contracts
-          path: package-contracts/*.nupkg
+          name: release-files
+          path: artifacts/*
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
           name: ExampleChatModule
           path: samples/ExampleChatModule/bin/Release/net48/ExampleChatModule.ext2.dll
-          if-no-files-found: error
-
-      - name: Пакет модуля
-        shell: pwsh
-        run: |
-          $out = "src/PilotIntelligentChat.Plugin/bin/Release/net48"
-          $pkg = "package/PilotIntelligentChat"
-          New-Item -ItemType Directory -Force -Path "$pkg/bridge" | Out-Null
-          Copy-Item "$out/PilotIntelligentChat.ext2.dll" $pkg
-          Copy-Item "$out/PilotIntelligentChat.ext2.pdb" $pkg -ErrorAction SilentlyContinue
-          Copy-Item "$out/bridge/*" "$pkg/bridge"
-          Copy-Item LICENSE $pkg
-          Get-ChildItem -Recurse $pkg | Select-Object FullName, Length | Format-Table -AutoSize
-          Compress-Archive -Path $pkg -DestinationPath "PilotIntelligentChat-module.zip" -Force
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: PilotIntelligentChat-module
-          path: PilotIntelligentChat-module.zip
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
