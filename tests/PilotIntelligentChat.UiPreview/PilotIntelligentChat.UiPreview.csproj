@@ -21,11 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Сравнение окна с английским двойником общее с чатом: тот же файл, что в проверках подмодуля. -->
-    <Compile Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.UiPreview\Untranslated.cs" Link="Untranslated.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="WindowsBase" />

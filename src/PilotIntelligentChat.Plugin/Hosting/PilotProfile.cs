@@ -6,7 +6,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
 {
     /// <summary>
     /// Всё, что отличает чат внутри клиента Pilot от того же чата в другом приложении: имя папки данных, тексты окна,
-    /// часть системного промпта об инструментах Pilot. Остальное (окно, агент, история, модули) общее: подмодуль NetIntelligentChat.
+    /// часть системного промпта об инструментах Pilot. Остальное (окно, агент, история, модули) общее: пакет NetIntelligentChat.
     /// </summary>
     internal static class PilotProfile
     {

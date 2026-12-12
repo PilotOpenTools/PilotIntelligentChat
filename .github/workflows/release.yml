@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write # Trusted Publishing nuget.org: временный ключ API по токену OIDC, секрет не хранится
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-release-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: ${{ runner.os }}-nuget-release-
+
+      # Тег должен совпадать с Version в Directory.Build.props, иначе в релиз уйдут файлы другой версии
+      - name: Check version
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $version = $props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -ne "v$version") { throw "Тег $tag не совпадает с Version $version в Directory.Build.props" }
+
+      - name: Build
+        run: dotnet build PilotIntelligentChat.sln -c Release -nologo -warnaserror
+
+      - name: Test
+        run: dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo
+
+      - name: Pack
+        shell: pwsh
+        run: ./tools/pack-release.ps1
+
+      # Черновик с пометкой pre-release: публикует его человек после проверки
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.TrimStart('v')
+          $changelog = Get-Content -LiteralPath CHANGELOG.md -Encoding UTF8
+          $start = [array]::FindIndex($changelog, [Predicate[string]] { param($l) $l.StartsWith("## [$version]") })
+          if ($start -lt 0) { throw "В CHANGELOG.md нет раздела версии $version" }
+          $notes = @()
+          for ($i = $start + 1; $i -lt $changelog.Count -and -not $changelog[$i].StartsWith('## [') -and $changelog[$i] -notmatch '^\[[^\]]+\]: '; $i++) { $notes += $changelog[$i] }
+          $notes += ''
+          $notes += '### Установка'
+          $notes += ''
+          $notes += "Распакуйте PilotIntelligentChat-module-$version.zip так, чтобы папка ``PilotIntelligentChat`` оказалась в ``%LocalAppData%\ASCON\Pilot-ICE Enterprise\Development\`` (режим разработчика) или в каталоге модулей клиента, и перезапустите клиент. Пакет NuGet PilotIntelligentChat.Contracts (контракт для сторонних модулей) приложен к релизу и публикуется в nuget.org этим же workflow. Контрольные суммы: SHA256SUMS.txt."
+          $notes | Set-Content -LiteralPath release-notes.md -Encoding UTF8
+          $files = @(Get-ChildItem artifacts -File | ForEach-Object { $_.FullName })
+          gh release create $tag --draft --prerelease --title $tag --notes-file release-notes.md @files
+          if ($LASTEXITCODE -ne 0) { throw "gh release create завершился с кодом $LASTEXITCODE" }
+
+      # Политика Trusted Publishing на nuget.org привязана к этому репозиторию и файлу release.yml.
+      # Публикация необратима: версию можно только скрыть.
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: mahach
+
+      - name: Push packages to nuget.org
+        shell: pwsh
+        run: |
+          foreach ($pkg in Get-ChildItem artifacts -Filter *.nupkg) {
+            dotnet nuget push $pkg.FullName --source https://api.nuget.org/v3/index.json --api-key '${{ steps.nuget-login.outputs.NUGET_API_KEY }}' --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push $($pkg.Name) завершился с кодом $LASTEXITCODE" }
+          }

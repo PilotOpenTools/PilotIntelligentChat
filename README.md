@@ -1,8 +1,12 @@
+<p align="center"><img src="docs/images/banner.png" alt="PilotIntelligentChat" width="720"></p>
+
 # PilotIntelligentChat
+
+[![CI](https://github.com/PilotOpenTools/PilotIntelligentChat/actions/workflows/ci.yml/badge.svg)](https://github.com/PilotOpenTools/PilotIntelligentChat/actions/workflows/ci.yml)
 
 Чат с ИИ-агентом внутри клиента Pilot-ICE. Агент видит контекст Pilot (текущего пользователя, выбранные объекты, дерево документов, типы и атрибуты) через инструменты, которые модуль отдаёт ему напрямую из клиента. Отдельного входа в Pilot не нужно: агент работает от имени того, кто уже вошёл в клиент.
 
-Окно, агент, провайдеры, история и дополнения общие для разных приложений и живут в отдельном открытом репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat), подключённом подмодулем (`external/NetIntelligentChat`). Здесь только то, что относится к Pilot: инструменты, профиль (тексты и подсказки), вкладка клиента, шлюз к SDK. Тот же чат можно встроить в Revit и другие приложения.
+Окно, агент, провайдеры, история и дополнения общие для разных приложений и живут в отдельном открытом репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat), подключённом пакетом NuGet [NetIntelligentChat.Sources](https://www.nuget.org/packages/NetIntelligentChat.Sources). Здесь только то, что относится к Pilot: инструменты, профиль (тексты и подсказки), вкладка клиента, шлюз к SDK. Тот же чат можно встроить в Revit и другие приложения.
 
 Модуль состоит из одной сборки `PilotIntelligentChat.ext2.dll`. Агент по умолчанию встроенный: он работает внутри процесса клиента, не запускает внешних программ и не открывает локальных портов. Это важно там, где политика безопасности запрещает запуск неутверждённых программ.
 
@@ -25,7 +29,7 @@
 
 ## Установка
 
-1. Скачайте `PilotIntelligentChat-module.zip` из артефактов сборки (раздел Actions) или соберите сами, см. ниже.
+1. Скачайте `PilotIntelligentChat-module-<версия>.zip` со страницы [Releases](https://github.com/PilotOpenTools/PilotIntelligentChat/releases) или соберите сами, см. ниже.
 2. Распакуйте папку `PilotIntelligentChat` в `%LocalAppData%\ASCON\Pilot-ICE Enterprise\Development\` (для режима разработчика) либо в каталог модулей по принятой у вас схеме. В папке должны лежать `PilotIntelligentChat.ext2.dll` и подпапка `bridge`.
 3. Перезапустите клиент. В главном меню появится пункт «Чат с ИИ».
 4. Откройте «Настройки» (кнопка слева внизу): вкладка «Модель», выберите шаблон провайдера, вставьте ключ, нажмите «Получить список» и выберите модель, затем «Проверить подключение». Файлы, сеть и расширения включаются на вкладках «Доступ» и «Расширения».
@@ -34,16 +38,15 @@
 
 ## Сборка
 
-Нужны .NET SDK 8 и Windows (на Linux модуль тоже компилируется, но запускать его там негде). Общий чат подтягивается подмодулем:
+Нужны .NET SDK 8 и Windows (на Linux модуль тоже компилируется, но запускать его там негде). Общий чат подтягивается пакетами NuGet (`NetIntelligentChat.Core`, `NetIntelligentChat.Sources`), версия задана в `Directory.Build.props` (`NicVersion`):
 
 ```
-git clone --recurse-submodules https://github.com/mahach666/PilotIntelligentChat
-# или в готовом клоне: git submodule update --init
+git clone https://github.com/PilotOpenTools/PilotIntelligentChat
 dotnet build PilotIntelligentChat.sln -c Release
 dotnet test tests/PilotIntelligentChat.Core.Tests -c Release
 ```
 
-Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, задайте в csproj плагина `<NicWithExternalEngines>false</NicWithExternalEngines>` до `Import`.
+Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, задайте в csproj плагина `<NicWithExternalEngines>false</NicWithExternalEngines>`.
 
 Debug-сборка на Windows сама копирует модуль в папку `Development` установленного клиента. Подробности в [docs/architecture.md](docs/architecture.md).
 
@@ -58,8 +61,10 @@ Debug-сборка на Windows сама копирует модуль в пап
 | [docs/security.md](docs/security.md) | Куда уходят данные, как защищены ключи и запись, что не защищено |
 | [docs/usage.md](docs/usage.md) | Настройки, режимы, типичные сообщения об ошибках |
 | [docs/testing.md](docs/testing.md) | Автотесты, проверка на клиенте, идентификаторы UI для автоматизации |
+| [CHANGELOG.md](CHANGELOG.md) | Журнал изменений |
+| [RELEASING.md](RELEASING.md) | Как выпустить версию: тег, архив модуля, пакет контракта |
 | [docs/spike/report.md](docs/spike/report.md) | Отчёт о двух предварительных прогонах (OpenCode, Goose, MCP в клиенте) |
 
 ## Лицензия
 
-Apache-2.0, см. [LICENSE](LICENSE).
+Apache-2.0, см. [LICENSE](LICENSE). Сторонние компоненты и их условия: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

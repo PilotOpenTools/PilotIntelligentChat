@@ -2,13 +2,13 @@
 
 ## Состав решения
 
-Общий чат вынесен в отдельный открытый репозиторий [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) и подключён подмодулем `external/NetIntelligentChat`. Он собирается исходниками в сборку модуля (`build/NetIntelligentChat.props`): в папке модуля остаётся один `*.ext2.dll`, а в общем AppDomain клиента нет второй сборки с чужими версиями библиотек. Как устроен сам чат (модули, профиль, построитель хозяина), описано в его документации (`external/NetIntelligentChat/docs`).
+Общий чат вынесен в отдельный открытый репозиторий [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) и подключён пакетами NuGet (версия `NicVersion` в `Directory.Build.props`). Решение собирается исходниками в сборку модуля (`build/NetIntelligentChat.props`): в папке модуля остаётся один `*.ext2.dll`, а в общем AppDomain клиента нет второй сборки с чужими версиями библиотек. Как устроен сам чат (модули, профиль, построитель хозяина), описано в его документации (`external/NetIntelligentChat/docs`).
 
 | Проект | Платформа | Что внутри |
 |---|---|---|
 | `src/PilotIntelligentChat.Core` | netstandard2.0, только Newtonsoft.Json | Часть Pilot, не зависящая от WPF и SDK: инструменты Pilot (`PilotTools`) и модель данных (`IPilotGateway`). Ядро общего чата подключается исходниками (`NetIntelligentChat.Core.props`), поэтому тесты идут на любой ОС |
-| `src/PilotIntelligentChat.Plugin` | net48, WPF, MEF | Модуль `PilotIntelligentChat.ext2.dll`: точки входа MEF, шлюз к SDK Pilot (`PilotGateway`), профиль Pilot (`PilotProfile`), вкладка клиента (`PilotTabSurface`), сборка чата из частей (`PilotChatHost`). Окна, агент, история и модули приходят из подмодуля |
-| `external/NetIntelligentChat` | подмодуль | Общий чат: ядро (netstandard2.0), окна WPF, модули (файлы, сеть, расширения MCP, правила и команды, внешние движки), мост `nic-bridge.exe`, тесты |
+| `src/PilotIntelligentChat.Plugin` | net48, WPF, MEF | Модуль `PilotIntelligentChat.ext2.dll`: точки входа MEF, шлюз к SDK Pilot (`PilotGateway`), профиль Pilot (`PilotProfile`), вкладка клиента (`PilotTabSurface`), сборка чата из частей (`PilotChatHost`). Окна, агент, история и модули приходят из пакета NetIntelligentChat.Sources |
+| пакеты `NetIntelligentChat.Core`, `NetIntelligentChat.Sources` | NuGet | Общий чат: ядро (netstandard2.0), окна WPF, модули (файлы, сеть, расширения MCP, правила и команды, внешние движки), мост `nic-bridge.exe`, тесты |
 | `tests/PilotIntelligentChat.Core.Tests` | net8.0, xUnit | Тесты `PilotTools` с поддельным шлюзом и сквозные проверки общего чата на настоящих инструментах Pilot (агент, история, сеанс с ACP-движком, MCP-сервер, канал) |
 | `tests/PilotIntelligentChat.UiPreview` | net48 | Рисует окна с профилем Pilot в PNG (запускается на Windows в CI) |
 
@@ -24,7 +24,7 @@
 Pilot client (процесс клиента, общий AppDomain)
 └─ PilotIntelligentChat.ext2.dll
    ├─ MEF: меню «Чат с ИИ», запоминание выделения (панель инструментов и контекстное меню обозревателя)
-   ├─ PilotChatHost (одиночка): собирает общий чат (ChatHost из подмодуля): настройки, журнал, история, модули
+   ├─ PilotChatHost (одиночка): собирает общий чат (ChatHost из общего чата): настройки, журнал, история, модули
    ├─ ChatView: вкладка чата (OpenTabPage): список чатов, шапка провайдера и модели, карточки подтверждения
    ├─ PilotGateway: все вызовы SDK идут через UI-поток клиента
    └─ IAgentConnection

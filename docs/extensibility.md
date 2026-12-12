@@ -1,6 +1,6 @@
 # Подключение своих инструментов к чату
 
-Свои инструменты можно добавить двумя способами. Подробные правила и границы доверия общие для всех приложений и описаны в [NetIntelligentChat: extensibility](../external/NetIntelligentChat/docs/extensibility.md). Здесь то, что относится к Pilot.
+Свои инструменты можно добавить двумя способами. Подробные правила и границы доверия общие для всех приложений и описаны в [NetIntelligentChat: extensibility](https://github.com/mahach666/NetIntelligentChat/blob/main/docs/extensibility.md). Здесь то, что относится к Pilot.
 
 | Способ | Когда выбирать |
 |---|---|

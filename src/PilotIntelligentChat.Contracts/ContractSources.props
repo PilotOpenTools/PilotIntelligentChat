@@ -1,13 +1,17 @@
 <Project>
 
   <!--
-    Исходные файлы контракта из подмодуля чата. Один список на три потребителя: пакет Contracts (контентные файлы),
-    образец модуля (компилирует их напрямую) и проверка пакета в CI. Реестр источников (ChatToolSourceRegistry) сюда не входит:
-    он нужен только чату.
+    Исходные файлы контракта из пакета NetIntelligentChat.Sources (его только скачивают, в сборку он здесь не подключается).
+    Один список на три потребителя: пакет Contracts (контентные файлы), образец модуля (компилирует их напрямую) и проверка
+    пакета в CI. Реестр источников (ChatToolSourceRegistry) сюда не входит: он нужен только чату.
   -->
   <PropertyGroup>
-    <NicCore>$(MSBuildThisFileDirectory)..\..\external\NetIntelligentChat\src\NetIntelligentChat.Core\</NicCore>
+    <NicCore>$(NuGetPackageRoot)netintelligentchat.sources/$(NicVersion)/src/NetIntelligentChat.Core/</NicCore>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageDownload Include="NetIntelligentChat.Sources" Version="[$(NicVersion)]" />
+  </ItemGroup>
 
   <ItemGroup>
     <ContractSource Include="$(NicCore)Extensibility\ChatToolSource.cs" />

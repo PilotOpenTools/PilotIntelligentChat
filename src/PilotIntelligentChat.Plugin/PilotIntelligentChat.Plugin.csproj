@@ -3,7 +3,7 @@
   <!--
     Модуль клиента Pilot: net48, WPF (без XAML: разметка в коде, поэтому проект собирается и на Linux), MEF.
     Файл PilotIntelligentChat.ext2.dll клиент находит сам в папке Development\PilotIntelligentChat.
-    Общий чат (подмодуль external\NetIntelligentChat: ядро, окна, модули) и инструменты Pilot (PilotIntelligentChat.Core)
+    Общий чат (пакет NetIntelligentChat.Sources: ядро, окна, модули) и инструменты Pilot (PilotIntelligentChat.Core)
     компилируются в эту же сборку исходниками: в папке модуля остаётся одна ext2-сборка,
     а библиотеки клиента (Ascon.Pilot.SDK, Newtonsoft.Json) не копируются: клиент грузит свои.
   -->
@@ -43,9 +43,12 @@
     </ItemGroup>
   </Target>
 
-  <!-- Окна WPF, ядро и модули чата: исходники подмодуля (build\NetIntelligentChat.props ещё добавляет ссылки на сборки WPF).
-       Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, до Import задайте <NicWithExternalEngines>false</NicWithExternalEngines>. -->
-  <Import Project="..\..\external\NetIntelligentChat\build\NetIntelligentChat.props" />
+  <!-- Окна WPF, ядро и модули чата: исходники пакета NetIntelligentChat.Sources компилируются в эту сборку (ссылки на сборки WPF пакет добавляет сам).
+       Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, задайте <NicWithExternalEngines>false</NicWithExternalEngines>.
+       Мост для внешних движков (nic-bridge.exe) пакет кладёт в подпапку bridge рядом со сборкой. -->
+  <ItemGroup>
+    <PackageReference Include="NetIntelligentChat.Sources" Version="$(NicVersion)" PrivateAssets="all" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="System.ComponentModel.Composition" />
@@ -72,20 +75,9 @@
     </ItemGroup>
   </Target>
 
-  <!-- Мост нужен только внешним движкам (OpenCode, Goose). Собираем его вместе с модулем и кладём в подпапку bridge. -->
-  <ItemGroup>
-    <ProjectReference Include="..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\NetIntelligentChat.Bridge.csproj" ReferenceOutputAssembly="false" Private="false" />
-  </ItemGroup>
-
-  <Target Name="CopyBridge" AfterTargets="Build">
-    <ItemGroup>
-      <BridgeFile Include="..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.exe;..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.dll;..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.config" />
-    </ItemGroup>
-    <Copy SourceFiles="@(BridgeFile)" DestinationFolder="$(OutDir)bridge" SkipUnchangedFiles="true" />
-  </Target>
-
   <!-- Отладочная сборка сразу ставится в папку модулей разработчика установленного клиента (только Windows). -->
-  <Target Name="CopyToDebugDirectory" AfterTargets="CopyBridge" Condition="'$(Configuration)' == 'Debug' And '$(OS)' == 'Windows_NT'">
+  <!-- Мост (папка bridge) копирует цель NicCopyBridge из пакета NetIntelligentChat.Sources, поэтому ждём её. -->
+  <Target Name="CopyToDebugDirectory" AfterTargets="Build" DependsOnTargets="NicCopyBridge" Condition="'$(Configuration)' == 'Debug' And '$(OS)' == 'Windows_NT'">
     <PropertyGroup>
       <DevDir>$(USERPROFILE)\AppData\Local\ASCON\Pilot-ICE Enterprise\Development\PilotIntelligentChat</DevDir>
     </PropertyGroup>
