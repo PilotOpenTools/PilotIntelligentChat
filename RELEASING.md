@@ -19,7 +19,7 @@
    git push origin main v<версия>
    ```
 
-6. Workflow [release.yml](.github/workflows/release.yml) по тегу `v*` проверит, что версия тега совпадает с `Version`, соберёт и проверит решение, подготовит те же файлы и создаст на GitHub черновик релиза с пометкой pre-release. Описание берётся из раздела версии в `CHANGELOG.md`. Проверьте черновик и опубликуйте его.
+6. Workflow [release.yml](.github/workflows/release.yml) по тегу `v*` проверит, что версия тега совпадает с `Version`, соберёт и проверит решение, подготовит те же файлы и сразу опубликует релиз на GitHub. Пометку pre-release получают только версии с суффиксом (например `0.2.0-rc.1`). Описание берётся из раздела версии в `CHANGELOG.md`. После тега проверьте страницу релиза и что лаунчер видит новую версию.
 7. Там же workflow отправляет пакет `PilotIntelligentChat.Contracts` в nuget.org через Trusted Publishing: на nuget.org должна быть политика для репозитория `PilotOpenTools/PilotIntelligentChat` и файла `release.yml` (владелец пакета mahach, шаблон `PilotIntelligentChat*`), ключ API не хранится. Если публикация из workflow не прошла, отправьте пакет вручную (нужен ключ API):
 
    ```powershell
