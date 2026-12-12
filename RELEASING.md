@@ -8,10 +8,10 @@
    ```powershell
    dotnet build PilotIntelligentChat.sln -c Release -warnaserror
    dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build
-   powershell -ExecutionPolicy Bypass -File tools/pack-release.ps1
+   pwsh tools/pack-release.ps1
    ```
 
-   Файлы релиза появятся в `artifacts/`: архив модуля `PilotIntelligentChat-module-<версия>.zip`, пакет `PilotIntelligentChat.Contracts.<версия>.nupkg` и `SHA256SUMS.txt`.
+   Файлы релиза появятся в `artifacts/`: архив модуля `PilotIntelligentChat.zip` (файлы прямо в корне, без .pdb, как у PilotLookUp: его можно распаковать в папку `Development` клиента), пакет `PilotIntelligentChat.Contracts.<версия>.nupkg` и `SHA256SUMS.txt`.
 5. Закоммитьте изменения, поставьте тег и отправьте его:
 
    ```powershell
