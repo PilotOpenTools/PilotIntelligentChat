@@ -148,13 +148,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var parsed = Parse(attr.Type, value, attribute);
                 return new WritePlan
                 {
-                    Title = Loc.T("Изменить атрибут"),
+                    Title = Loc.T("Change an attribute"),
                     Lines = new[]
                     {
-                        Loc.F("Объект: «{0}»", obj.DisplayName),
-                        Loc.F("Атрибут: {0} ({1})", attr.Title, attr.Name),
-                        Loc.F("Было: {0}", Show(old)),
-                        Loc.F("Станет: {0}", Show(parsed)),
+                        Loc.F("Object: “{0}”", obj.DisplayName),
+                        Loc.F("Attribute: {0} ({1})", attr.Title, attr.Name),
+                        Loc.F("Before: {0}", Show(old)),
+                        Loc.F("After: {0}", Show(parsed)),
                     },
                     State = new SetPlan { Id = id, Attribute = attribute, Type = attr.Type, Value = parsed },
                 };
@@ -169,7 +169,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 var type = FindType(typeName);
                 var plan = new CreatePlan { NewId = Guid.NewGuid(), ParentId = parentId, TypeName = type.Name };
-                var lines = new List<string> { Loc.F("Тип: {0} ({1})", type.Title, type.Name), Loc.F("Внутри: «{0}»", parent.DisplayName) };
+                var lines = new List<string> { Loc.F("Type: {0} ({1})", type.Title, type.Name), Loc.F("Inside: “{0}”", parent.DisplayName) };
                 foreach (var pair in attributes)
                 {
                     var attr = type.Attributes.FirstOrDefault(a => a.Name == pair.Key)
@@ -180,7 +180,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     plan.Attributes.Add(new KeyValuePair<IAttribute, object>(attr, parsed));
                     lines.Add(attr.Title + " (" + attr.Name + "): " + Show(parsed));
                 }
-                return new WritePlan { Title = Loc.T("Создать объект"), Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.T("Create an object"), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 

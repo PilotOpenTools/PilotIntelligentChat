@@ -71,7 +71,7 @@ namespace PilotIntelligentChat.Core.Tests
             var result = await tools.CallAsync("set_attribute", new JObject { ["id"] = SomeId, ["attribute"] = "Code", ["value"] = "B" }, CancellationToken.None);
 
             Assert.True(result.IsError);
-            Assert.Contains("Запись выключена", result.Text);
+            Assert.Contains("Writing is off", result.Text);
             Assert.Empty(gateway.Calls);
             Assert.Empty(confirm.Requests);
         }

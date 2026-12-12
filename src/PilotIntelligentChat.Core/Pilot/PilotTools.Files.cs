@@ -529,7 +529,7 @@ namespace PilotIntelligentChat.Core.Pilot
             if (Bool(args, "dryRun", false))
                 return McpToolResult.Ok(new { dryRun = true, title = "Скачать файлы из Pilot", willShowUser = lines, hint = "Ничего не записано. Повтори вызов без dryRun, чтобы пользователь подтвердил." });
 
-            var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = Loc.T("Скачать файлы из Pilot на компьютер"), Lines = lines.ToArray() }, _confirmTimeout, ct).ConfigureAwait(false);
+            var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = Loc.T("Download files from Pilot to the computer"), Lines = lines.ToArray() }, _confirmTimeout, ct).ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool = "download_files", decision = decision.ToString() });
             if (decision != ConfirmationDecision.Approved)
                 return McpToolResult.Refused("Пользователь не подтвердил скачивание (" + decision + "). Файлы не записаны.");

@@ -454,7 +454,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             lines.AddRange(plan.Items.Take(6).Select(i => i.Label));
             if (plan.Items.Count > 6)
                 lines.Add("…и ещё " + (plan.Items.Count - 6));
-            return new WritePlan { Title = Loc.F("Нарисовать замечания: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
+            return new WritePlan { Title = Loc.F("Draw remarks: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
         }
 
         private async Task<WriteOutcome> ApplyAddRemarksAsync(RemarkPlan plan)

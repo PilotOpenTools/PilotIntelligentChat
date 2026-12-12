@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Поиск русского текста в английском окне общий с чатом: тот же файл, что в проверках подмодуля. -->
+    <!-- Сравнение окна с английским двойником общее с чатом: тот же файл, что в проверках подмодуля. -->
     <Compile Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.UiPreview\Untranslated.cs" Link="Untranslated.cs" />
   </ItemGroup>
 

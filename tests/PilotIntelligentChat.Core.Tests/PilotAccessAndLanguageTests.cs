@@ -105,13 +105,16 @@ namespace PilotIntelligentChat.Core.Tests
         }
     }
 
-    /// <summary>Английские тексты Pilot для общего чата: таблица не расходится с кодом и профилем.</summary>
-    public class PilotEnglishTableTests
+    /// <summary>Русские тексты Pilot для общего чата: таблица не расходится с кодом и профилем. Ключ в коде английский.</summary>
+    public class PilotRussianTableTests
     {
         private static readonly Regex Call = new Regex(@"Loc\.(?:T|F|K)\(\s*""((?:[^""\\]|\\.)*)""", RegexOptions.Compiled);
         private static readonly Regex Literal = new Regex(@"""((?:[^""\\]|\\.)*)""", RegexOptions.Compiled);
         private static readonly Regex Placeholder = new Regex(@"\{(\d+)\}", RegexOptions.Compiled);
         private static readonly Regex Cyrillic = new Regex("[А-Яа-яЁё]", RegexOptions.Compiled);
+
+        /// <summary>Подписи профиля, которые не переводятся (название продукта).</summary>
+        private static readonly HashSet<string> NotTranslated = new HashSet<string>(StringComparer.Ordinal) { "Pilot" };
 
         private static string Root()
         {
@@ -129,10 +132,10 @@ namespace PilotIntelligentChat.Core.Tests
             var src = Path.Combine(Root(), "src");
             return Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
                 .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
-                .Where(f => Path.GetFileName(f) != "PilotEnglish.cs");
+                .Where(f => Path.GetFileName(f) != "PilotRussian.cs");
         }
 
-        /// <summary>Русские тексты Pilot, которые общий чат переводит: вызовы Loc.T/F/K и подписи профиля (ChatBranding, подсказки).</summary>
+        /// <summary>Английские тексты Pilot, которые общий чат переводит: вызовы Loc.T/F/K и подписи профиля (ChatBranding, подсказки).</summary>
         private static HashSet<string> UsedTexts()
         {
             var used = new HashSet<string>(StringComparer.Ordinal);
@@ -140,11 +143,7 @@ namespace PilotIntelligentChat.Core.Tests
             {
                 var text = File.ReadAllText(file, Encoding.UTF8);
                 foreach (Match match in Call.Matches(text))
-                {
-                    var value = Unescape(match.Groups[1].Value);
-                    if (Cyrillic.IsMatch(value))
-                        used.Add(value);
-                }
+                    used.Add(Unescape(match.Groups[1].Value));
             }
             var profile = File.ReadAllText(Path.Combine(Root(), "src", "PilotIntelligentChat.Plugin", "Hosting", "PilotProfile.cs"), Encoding.UTF8);
             var start = profile.IndexOf("Branding = new ChatBranding", StringComparison.Ordinal);
@@ -152,39 +151,46 @@ namespace PilotIntelligentChat.Core.Tests
             foreach (Match match in Literal.Matches(profile.Substring(start)))
             {
                 var value = Unescape(match.Groups[1].Value);
-                if (Cyrillic.IsMatch(value))
+                if (!NotTranslated.Contains(value))
                     used.Add(value);
             }
             return used;
         }
 
         [Fact]
-        public void Every_pilot_text_the_chat_translates_has_an_english_version()
+        public void Texts_in_the_code_are_written_in_english()
         {
-            var missing = UsedTexts().Where(t => !PilotEnglish.Entries.ContainsKey(t)).ToList();
-            Assert.True(missing.Count == 0, "Нет перевода в PilotEnglish.cs:\n" + string.Join("\n", missing));
+            var russian = UsedTexts().Where(t => Cyrillic.IsMatch(t)).ToList();
+            Assert.True(russian.Count == 0, "Ключ Loc.T/F/K и подписи профиля пишутся по-английски; русский текст идёт в PilotRussian.cs:\n" + string.Join("\n", russian));
+        }
+
+        [Fact]
+        public void Every_pilot_text_the_chat_translates_has_a_russian_version()
+        {
+            var missing = UsedTexts().Where(t => !PilotRussian.Entries.ContainsKey(t)).ToList();
+            Assert.True(missing.Count == 0, "Нет перевода в PilotRussian.cs:\n" + string.Join("\n", missing));
         }
 
         [Fact]
         public void The_table_has_nothing_the_code_never_asks_for()
         {
             var used = UsedTexts();
-            var extra = PilotEnglish.Entries.Keys.Where(k => !used.Contains(k)).ToList();
-            Assert.True(extra.Count == 0, "Лишние записи в PilotEnglish.cs:\n" + string.Join("\n", extra));
+            var extra = PilotRussian.Entries.Keys.Where(k => !used.Contains(k)).ToList();
+            Assert.True(extra.Count == 0, "Лишние записи в PilotRussian.cs:\n" + string.Join("\n", extra));
         }
 
         [Fact]
-        public void Translations_keep_their_placeholders_and_contain_no_russian()
+        public void Translations_keep_their_placeholders_and_keys_contain_no_russian()
         {
             var bad = new List<string>();
-            foreach (var pair in PilotEnglish.Entries)
+            foreach (var pair in PilotRussian.Entries)
             {
-                var ru = new HashSet<string>(Placeholder.Matches(pair.Key).Cast<Match>().Select(m => m.Value));
-                var en = new HashSet<string>(Placeholder.Matches(pair.Value).Cast<Match>().Select(m => m.Value));
-                if (!ru.SetEquals(en))
+                var en = new HashSet<string>(Placeholder.Matches(pair.Key).Cast<Match>().Select(m => m.Value));
+                var ru = new HashSet<string>(Placeholder.Matches(pair.Value).Cast<Match>().Select(m => m.Value));
+                if (!en.SetEquals(ru))
                     bad.Add("поля {n} не совпадают: " + pair.Key);
-                if (Cyrillic.IsMatch(pair.Value))
-                    bad.Add("в переводе остались русские буквы: " + pair.Value);
+                if (Cyrillic.IsMatch(pair.Key))
+                    bad.Add("в ключе остались русские буквы: " + pair.Key);
             }
             Assert.True(bad.Count == 0, string.Join("\n", bad));
         }

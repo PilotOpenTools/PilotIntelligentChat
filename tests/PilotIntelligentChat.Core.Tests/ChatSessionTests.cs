@@ -59,8 +59,8 @@ namespace PilotIntelligentChat.Core.Tests
             await session.SendAsync("echo привет");
 
             Assert.Empty(_sink.Errors);
-            Assert.Contains("эхо: echo привет", _sink.AllText);
-            Assert.Equal("думаю", _sink.Thoughts.ToString());
+            Assert.Contains("echo: echo привет", _sink.AllText);
+            Assert.Equal("thinking", _sink.Thoughts.ToString());
             Assert.Contains("tool:t1:pilot: whoami:pending", _sink.Events);
             Assert.Contains("tool:t1::completed", _sink.Events);
             Assert.Equal(new[] { "end_turn" }, _sink.Finished.ToArray());
@@ -77,8 +77,8 @@ namespace PilotIntelligentChat.Core.Tests
             await session.SendAsync("echo два");
 
             var text = _sink.AllText;
-            Assert.Contains("один (с инструкциями)", text);
-            Assert.Contains("два (без инструкций)", text);
+            Assert.Contains("один (with instructions)", text);
+            Assert.Contains("два (without instructions)", text);
         }
 
         [Fact]
@@ -88,7 +88,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             await session.SendAsync("echo один");
 
-            Assert.Contains("один (без инструкций)", _sink.AllText);
+            Assert.Contains("один (without instructions)", _sink.AllText);
         }
 
         [Fact]
@@ -123,7 +123,7 @@ namespace PilotIntelligentChat.Core.Tests
                 await session.SendAsync("env PILOT_PASSWORD");
 
                 Assert.Contains("PIC_TEST_VALUE=42", _sink.AllText);
-                Assert.Contains("PILOT_PASSWORD=<нет>", _sink.AllText);
+                Assert.Contains("PILOT_PASSWORD=<none>", _sink.AllText);
             }
             finally
             {
@@ -139,7 +139,7 @@ namespace PilotIntelligentChat.Core.Tests
             await session.SendAsync("ask");
 
             Assert.Empty(_sink.PermissionRequests);
-            Assert.Contains("разрешено: once", _sink.AllText);
+            Assert.Contains("allowed: once", _sink.AllText);
         }
 
         [Fact]
@@ -151,7 +151,7 @@ namespace PilotIntelligentChat.Core.Tests
             await session.SendAsync("ask");
 
             Assert.Single(_sink.PermissionRequests);
-            Assert.Contains("разрешено: once", _sink.AllText);
+            Assert.Contains("allowed: once", _sink.AllText);
         }
 
         [Fact]
@@ -164,7 +164,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             Assert.Single(_sink.PermissionRequests);
             Assert.Equal("edit", _sink.PermissionRequests[0].Kind);
-            Assert.Contains("отказано", _sink.AllText);
+            Assert.Contains("denied", _sink.AllText);
         }
 
         [Fact]
@@ -176,7 +176,7 @@ namespace PilotIntelligentChat.Core.Tests
             await session.SendAsync("ask");
 
             Assert.Single(_sink.PermissionRequests);
-            Assert.Contains("разрешено: reject", _sink.AllText);
+            Assert.Contains("allowed: reject", _sink.AllText);
         }
 
         [Fact]
@@ -191,8 +191,8 @@ namespace PilotIntelligentChat.Core.Tests
 
             await session.SendAsync("echo снова");
 
-            Assert.Contains("эхо: echo снова", _sink.AllText);
-            Assert.Contains(_sink.Notices, n => n.Contains("перезапущен"));
+            Assert.Contains("echo: echo снова", _sink.AllText);
+            Assert.Contains(_sink.Notices, n => n.Contains("was restarted"));
             Assert.Equal(ChatState.Ready, session.State);
         }
 
@@ -205,7 +205,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             Assert.Equal(ChatState.Failed, session.State);
             Assert.Single(_sink.Errors);
-            Assert.StartsWith("Не удалось запустить движок", _sink.Errors[0]);
+            Assert.StartsWith("Could not start the engine", _sink.Errors[0]);
         }
 
         [Fact]
@@ -236,7 +236,7 @@ namespace PilotIntelligentChat.Core.Tests
                 await session.SendAsync("echo привет");
                 Assert.Single(sink2.Notices);
                 Assert.Contains("m2", sink2.Notices[0]);
-                Assert.Contains("эхо: echo привет", sink2.AllText);
+                Assert.Contains("echo: echo привет", sink2.AllText);
             }
         }
 
@@ -307,7 +307,7 @@ namespace PilotIntelligentChat.Core.Tests
                 await session.SendAsync("привет");
 
                 Assert.Equal(ChatState.Failed, session.State);
-                Assert.Contains("модель", sink.Errors.Single());
+                Assert.Contains("model", sink.Errors.Single());
                 Assert.Empty(handler.Bodies);
             }
         }

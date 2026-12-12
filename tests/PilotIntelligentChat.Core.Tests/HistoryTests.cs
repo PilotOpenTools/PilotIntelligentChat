@@ -211,7 +211,7 @@ namespace PilotIntelligentChat.Core.Tests
             var title = ChatRecord.TitleFrom(new string('я', 200) + "\nвторая строка");
             Assert.True(title.Length <= ChatRecord.MaxTitleLength);
             Assert.EndsWith("…", title);
-            Assert.Equal("Новый чат", ChatRecord.TitleFrom("  "));
+            Assert.Equal("New chat", ChatRecord.TitleFrom("  "));
         }
     }
 
@@ -284,7 +284,7 @@ namespace PilotIntelligentChat.Core.Tests
                 recorder.Error("Ключ не принят");
 
                 var saved = history.Load(recorder.Record.Id);
-                Assert.Contains(saved.Items, i => i.Kind == TranscriptKind.Notice && i.Text == "Ответ остановлен.");
+                Assert.Contains(saved.Items, i => i.Kind == TranscriptKind.Notice && i.Text == "The answer was stopped.");
                 Assert.Contains(saved.Items, i => i.Kind == TranscriptKind.Error && i.Text == "Ключ не принят");
                 Assert.Contains("Ключ не принят", sink.Errors);
             }

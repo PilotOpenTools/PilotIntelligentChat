@@ -99,7 +99,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
             lines.Add("Размер файла: " + request.Content.Length.ToString("N0", CultureInfo.GetCultureInfo("ru-RU")) + " байт");
             lines.AddRange(request.Summary ?? new string[0]);
-            return new WritePlan { Title = plan.Update ? Loc.T("Сохранить отчёт новой версией") : Loc.T("Создать отчёт"), Lines = lines.ToArray(), State = plan };
+            return new WritePlan { Title = plan.Update ? Loc.T("Save the report as a new version") : Loc.T("Create a report"), Lines = lines.ToArray(), State = plan };
         }
 
         private async Task<WriteOutcome> ApplySaveReportAsync(ReportPlan plan)
