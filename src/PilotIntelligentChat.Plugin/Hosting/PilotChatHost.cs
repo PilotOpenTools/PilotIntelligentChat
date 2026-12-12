@@ -60,6 +60,8 @@ namespace PilotIntelligentChat.Plugin.Hosting
             builder.Module(new ExternalEnginesModule());
 #endif
             Chat = builder.Build();
+            // Язык читается ещё при сборке чата, когда журнала нет: записываем то, что прочитано, сейчас (дальнейшие смены пишет обратный вызов выше).
+            Chat.Log.Write("host-language", new { culture = PilotLanguage.Last });
         }
 
         /// <summary>Общий чат: окно, агент, история, настройки.</summary>

@@ -40,6 +40,7 @@ namespace PilotIntelligentChat.UiPreview
             // Английский интерфейс с профилем Pilot: тексты окна приходят из PilotEnglish.
             failures += Run("en-light-pilot-welcome", () => Welcome(work, ThemeModes.Light, output, "en"));
             failures += Run("en-dark-pilot-settings-general", () => Settings(work, ThemeModes.Dark, output, "general", "en"));
+            failures += Run("en-light-pilot-settings-access", () => Settings(work, ThemeModes.Light, output, "access", "en"));
 
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
@@ -98,6 +99,16 @@ namespace PilotIntelligentChat.UiPreview
             var host = CreateHost(work, theme, language);
             var view = new ChatView(host);
             Capture(view, 1280, 820, Path.Combine(output, (language == "en" ? "en-" : "") + theme + "-pilot-welcome.png"));
+            if (language == "en")
+                AssertNoRussian("welcome", view);
+        }
+
+        /// <summary>В английском интерфейсе не должно остаться русского текста (название вкладки и название языка пишутся как есть).</summary>
+        private static void AssertNoRussian(string name, DependencyObject root)
+        {
+            var found = NetIntelligentChat.UiPreview.Untranslated.Find(root, new HashSet<string> { "Чат с ИИ", "Русский" });
+            if (found.Count > 0)
+                throw new InvalidOperationException("Русский текст в английском интерфейсе Pilot (" + name + "):\n" + string.Join("\n", found));
         }
 
         private static void Settings(string work, string theme, string output, string tab, string language = "ru")
@@ -108,6 +119,8 @@ namespace PilotIntelligentChat.UiPreview
             window.Show();
             Pump();
             Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, (language == "en" ? "en-" : "") + theme + "-pilot-settings-" + tab + ".png"), window);
+            if (language == "en")
+                AssertNoRussian("settings " + tab, (FrameworkElement)window.Content);
             window.Close();
         }
 
