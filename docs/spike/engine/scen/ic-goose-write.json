@@ -1,0 +1,20 @@
+{
+ "name": "ic-goose-write",
+ "agent": "goose",
+ "mcp": "inclient",
+ "permission": "allow-all",
+ "proxyLabel": "goose-go",
+ "agentEnv": {
+  "GOOSE_PATH_ROOT": "C:\\Users\\user\\pilot-spike\\goose-home",
+  "GOOSE_DISABLE_KEYRING": "1",
+  "GOOSE_PROVIDER": "openai",
+  "GOOSE_MODEL": "deepseek-v4.1-flash",
+  "OPENAI_BASE_URL": "http://127.0.0.1:18802/v1",
+  "OPENAI_CUSTOM_HEADERS": "x-opencode-session=spike-ic-goose-write",
+  "USERPROFILE": "C:\\Users\\user\\pilot-spike\\goose-home\\home",
+  "HOME": "C:\\Users\\user\\pilot-spike\\goose-home\\home"
+ },
+ "prompts": [
+  "Измени у объекта 49bb2f8b-4334-4a2f-869e-94d14b2ebf85 атрибут name на «PilotChat spike test (агент Goose)». Сообщи результат одной фразой."
+ ]
+}

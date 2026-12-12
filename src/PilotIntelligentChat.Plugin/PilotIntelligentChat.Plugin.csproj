@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Модуль клиента Pilot: net48, WPF (без XAML: разметка в коде, поэтому проект собирается и на Linux), MEF.
+    Файл PilotIntelligentChat.ext2.dll клиент находит сам в папке Development\PilotIntelligentChat.
+    Общий чат (подмодуль external\NetIntelligentChat: ядро, окна, модули) и инструменты Pilot (PilotIntelligentChat.Core)
+    компилируются в эту же сборку исходниками: в папке модуля остаётся одна ext2-сборка,
+    а библиотеки клиента (Ascon.Pilot.SDK, Newtonsoft.Json) не копируются: клиент грузит свои.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>PilotIntelligentChat.ext2</AssemblyName>
+    <RootNamespace>PilotIntelligentChat.Plugin</RootNamespace>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Product>PilotIntelligentChat</Product>
+    <Description>Чат с ИИ-агентом внутри клиента Pilot</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <!-- Картинки страниц PDF: встроенный в Windows 10 рендер Windows.Data.Pdf. Пакет даёт только описания типов (winmd) для компиляции, во время работы их предоставляет система. -->
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <!-- Чтение текста PDF (PdfPig, Apache-2.0, чистый C#): сборки вшиваются в ext2-сборку, см. цель EmbedLibraries ниже. -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <!-- Формат замечаний Pilot (Markup): компилируемся против библиотек ASCON, во время работы берём те, что уже загружены в клиенте. -->
+    <PackageReference Include="Ascon.Pilot.Server.Api" Version="26.20.0">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- В пакете Ascon.Pilot.Server.Api есть Ascon.Pilot.Search с теми же типами, что и в Ascon.Pilot.SDK (ISearchTerm и др.):
+       для компиляции оставляем только сборки с форматом замечаний (DataClasses, Common). -->
+  <Target Name="PilotDropServerApiSearchReference" AfterTargets="ResolveLockFileReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Ascon.Pilot.Search' Or '%(Filename)' == 'Ascon.Pilot.Transport' Or '%(Filename)' == 'Ascon.Pilot.Server.Api'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Окна WPF, ядро и модули чата: исходники подмодуля (build\NetIntelligentChat.props ещё добавляет ссылки на сборки WPF).
+       Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, до Import задайте <NicWithExternalEngines>false</NicWithExternalEngines>. -->
+  <Import Project="..\..\external\NetIntelligentChat\build\NetIntelligentChat.props" />
+
+  <ItemGroup>
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="ReachFramework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PilotIntelligentChat.UiPreview" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\PilotIntelligentChat.Core\**\*.cs" Exclude="..\PilotIntelligentChat.Core\obj\**;..\PilotIntelligentChat.Core\bin\**" LinkBase="PilotCore" />
+    <Compile Include="..\PilotIntelligentChat.Markup\**\*.cs" Exclude="..\PilotIntelligentChat.Markup\obj\**;..\PilotIntelligentChat.Markup\bin\**" LinkBase="PilotMarkup" />
+    <Compile Include="..\PilotIntelligentChat.Pdf\**\*.cs" Exclude="..\PilotIntelligentChat.Pdf\obj\**;..\PilotIntelligentChat.Pdf\bin\**" LinkBase="PilotPdf" />
+    <EmbeddedResource Include="..\PilotIntelligentChat.Core\Reports\Samples\*.repx;..\PilotIntelligentChat.Core\Reports\Samples\*.frx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Сборки, которые NuGet копирует рядом с модулем (PdfPig и её зависимости), вшиваются ресурсами: в папке модуля остаётся один файл.
+       Достаёт их EmbeddedLibraries (событие AssemblyResolve) только если клиент не нашёл подходящую версию сам. -->
+  <Target Name="EmbedLibraries" BeforeTargets="AssignTargetPaths;GenerateAdditionalSources" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <LibraryToEmbed Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
+      <EmbeddedResource Include="@(LibraryToEmbed)" LogicalName="PilotIntelligentChat.Libs.%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Мост нужен только внешним движкам (OpenCode, Goose). Собираем его вместе с модулем и кладём в подпапку bridge. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\NetIntelligentChat.Bridge.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CopyBridge" AfterTargets="Build">
+    <ItemGroup>
+      <BridgeFile Include="..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.exe;..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.dll;..\..\external\NetIntelligentChat\src\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.config" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BridgeFile)" DestinationFolder="$(OutDir)bridge" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- Отладочная сборка сразу ставится в папку модулей разработчика установленного клиента (только Windows). -->
+  <Target Name="CopyToDebugDirectory" AfterTargets="CopyBridge" Condition="'$(Configuration)' == 'Debug' And '$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <DevDir>$(USERPROFILE)\AppData\Local\ASCON\Pilot-ICE Enterprise\Development\PilotIntelligentChat</DevDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <ModuleFile Include="$(OutDir)PilotIntelligentChat.ext2.dll;$(OutDir)PilotIntelligentChat.ext2.pdb" />
+      <BridgeOut Include="$(OutDir)bridge\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModuleFile)" DestinationFolder="$(DevDir)" ContinueOnError="true" />
+    <Copy SourceFiles="@(BridgeOut)" DestinationFolder="$(DevDir)\bridge" ContinueOnError="true" />
+  </Target>
+
+</Project>

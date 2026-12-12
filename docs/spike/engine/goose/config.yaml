@@ -1,0 +1,59 @@
+GOOSE_MODE: approve
+GOOSE_TELEMETRY_ENABLED: false
+GOOSE_DISABLE_SESSION_NAMING: true
+extensions:
+  analyze:
+    type: platform
+    name: analyze
+    enabled: false
+    bundled: true
+  todo:
+    type: platform
+    name: todo
+    enabled: false
+    bundled: true
+  apps:
+    type: platform
+    name: apps
+    enabled: false
+    bundled: true
+  chatrecall:
+    type: platform
+    name: chatrecall
+    enabled: false
+    bundled: true
+  extensionmanager:
+    type: platform
+    name: extensionmanager
+    enabled: false
+    bundled: true
+  scheduler:
+    type: platform
+    name: scheduler
+    enabled: false
+    bundled: true
+  summon:
+    type: platform
+    name: summon
+    enabled: false
+    bundled: true
+  summarize:
+    type: platform
+    name: summarize
+    enabled: false
+    bundled: true
+  code_execution:
+    type: platform
+    name: code_execution
+    enabled: false
+    bundled: true
+  developer:
+    type: platform
+    name: developer
+    enabled: false
+    bundled: true
+  tom:
+    type: platform
+    name: tom
+    enabled: false
+    bundled: true
