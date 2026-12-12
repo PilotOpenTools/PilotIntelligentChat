@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    Исходные файлы контракта из подмодуля чата. Один список на три потребителя: пакет Contracts (контентные файлы),
+    образец модуля (компилирует их напрямую) и проверка пакета в CI. Реестр источников (ChatToolSourceRegistry) сюда не входит:
+    он нужен только чату.
+  -->
+  <PropertyGroup>
+    <NicCore>$(MSBuildThisFileDirectory)..\..\external\NetIntelligentChat\src\NetIntelligentChat.Core\</NicCore>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ContractSource Include="$(NicCore)Extensibility\ChatToolSource.cs" />
+    <ContractSource Include="$(NicCore)Extensibility\ChatToolSources.cs" />
+    <ContractSource Include="$(NicCore)Extensibility\SharedToolSources.cs" />
+    <ContractSource Include="$(NicCore)Tools\ToolArgs.cs" />
+    <ContractSource Include="$(NicCore)Host\Confirmation.cs" />
+  </ItemGroup>
+
+</Project>

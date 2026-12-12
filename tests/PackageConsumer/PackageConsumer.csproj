@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Проверка пакета PilotIntelligentChat.Contracts так, как его берёт чужой модуль: через PackageReference из папки с .nupkg.
+    В решение не входит (без собранного пакета восстановление не пройдёт); CI собирает пакет и затем этот проект:
+      dotnet pack src/PilotIntelligentChat.Contracts -c Release -o package-contracts
+      dotnet build tests/PackageConsumer -c Release -p:ContractsFeed=$PWD/package-contracts
+    Проверяется, что файлы пакета компилируются, а в выходной папке нет ни сборки контракта, ни Newtonsoft.Json.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>PackageConsumer.ext2</AssemblyName>
+    <RestoreSources>$(ContractsFeed);https://api.nuget.org/v3/index.json</RestoreSources>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj\packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.1.0" />
+  </ItemGroup>
+
+</Project>
