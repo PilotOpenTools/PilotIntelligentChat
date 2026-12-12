@@ -43,8 +43,9 @@ jobs:
         shell: pwsh
         run: ./tools/pack-release.ps1
 
-      # Черновик с пометкой pre-release: публикует его человек после проверки
-      - name: Create draft release
+      # Релиз публикуется сразу; pre-release только у версий с суффиксом (например 0.2.0-rc.1).
+      # Лаунчер ставит расширение из releases/latest, а pre-release и черновики туда не попадают
+      - name: Create release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -64,7 +65,9 @@ jobs:
           $notes += "Пакет NuGet PilotIntelligentChat.Contracts.$version.nupkg (контракт для сторонних модулей) приложен к релизу и публикуется в nuget.org этим же workflow. Контрольные суммы всех файлов: SHA256SUMS.txt."
           $notes | Set-Content -LiteralPath release-notes.md -Encoding UTF8
           $files = @(Get-ChildItem artifacts -File | ForEach-Object { $_.FullName })
-          gh release create $tag --draft --prerelease --title "PilotIntelligentChat $version" --notes-file release-notes.md @files
+          $flags = @()
+          if ($version -match '-') { $flags += '--prerelease' }
+          gh release create $tag @flags --title "PilotIntelligentChat $version" --notes-file release-notes.md @files
           if ($LASTEXITCODE -ne 0) { throw "gh release create завершился с кодом $LASTEXITCODE" }
 
       # Политика Trusted Publishing на nuget.org привязана к этому репозиторию и файлу release.yml.
