@@ -130,10 +130,10 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Theory]
-        [InlineData(401, "{\"error\":{\"message\":\"Invalid key\"}}", "Проверьте ключ API", "Invalid key")]
-        [InlineData(404, "{\"error\":{\"message\":\"model not found\"}}", "адрес API и имя модели", "model not found")]
-        [InlineData(429, "{\"error\":\"too many\"}", "лимит", "too many")]
-        [InlineData(500, "upstream down", "стороне провайдера", "upstream down")]
+        [InlineData(401, "{\"error\":{\"message\":\"Invalid key\"}}", "Check the API key", "Invalid key")]
+        [InlineData(404, "{\"error\":{\"message\":\"model not found\"}}", "API address and the model name", "model not found")]
+        [InlineData(429, "{\"error\":\"too many\"}", "limit", "too many")]
+        [InlineData(500, "upstream down", "Provider-side error", "upstream down")]
         public async Task Http_errors_become_readable_messages_without_leaking_the_key(int status, string body, string hint, string detail)
         {
             var handler = new FakeHandler((i, r, b) => FakeHandler.Json((HttpStatusCode)status, body));
@@ -163,7 +163,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             var ex = await Assert.ThrowsAsync<AgentException>(() => Ask(handler, Settings()));
 
-            Assert.Contains("Не удалось подключиться", ex.Message);
+            Assert.Contains("Could not connect", ex.Message);
             Assert.DoesNotContain("sk-secret", ex.Message);
         }
 
@@ -211,7 +211,7 @@ namespace PilotIntelligentChat.Core.Tests
         {
             var rig = new Rig((i, r, b) => FakeHandler.Sse(), model: " ");
             var ex = await Assert.ThrowsAsync<AgentException>(() => rig.Agent.StartAsync(CancellationToken.None));
-            Assert.Contains("модель", ex.Message);
+            Assert.Contains("model", ex.Message);
 
             rig.Settings.BaseUrl = "";
             var rig2 = new Rig((i, r, b) => FakeHandler.Sse());
@@ -309,7 +309,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Empty(rig.Confirmations.Requests);
             Assert.DoesNotContain("apply:set", rig.Gateway.Calls);
             var tool = ((JArray)rig.Body(1)["messages"]).Single(m => (string)m["role"] == "tool");
-            Assert.Contains("Запись выключена", (string)tool["content"]);
+            Assert.Contains("Writing is off", (string)tool["content"]);
         }
 
         [Fact]
@@ -323,7 +323,7 @@ namespace PilotIntelligentChat.Core.Tests
             await rig.Agent.PromptAsync("найди", CancellationToken.None);
 
             var tool = ((JArray)rig.Body(1)["messages"]).Single(m => (string)m["role"] == "tool");
-            Assert.Contains("не являются корректным JSON", (string)tool["content"]);
+            Assert.Contains("not valid JSON", (string)tool["content"]);
             Assert.DoesNotContain(rig.Gateway.Calls, c => c.StartsWith("search:"));
         }
 
@@ -354,7 +354,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             var tool = ((JArray)rig.Body(1)["messages"]).Single(m => (string)m["role"] == "tool");
             Assert.True(((string)tool["content"]).Length < 41000);
-            Assert.Contains("обрезан", (string)tool["content"]);
+            Assert.Contains("truncated", (string)tool["content"]);
         }
 
         [Fact]

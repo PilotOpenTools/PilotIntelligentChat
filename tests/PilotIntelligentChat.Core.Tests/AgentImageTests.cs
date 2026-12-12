@@ -72,7 +72,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Contains("страница 1", (string)parts[0]["text"]);
             Assert.Equal("image_url", (string)parts[1]["type"]);
             Assert.Equal("data:image/png;base64," + Convert.ToBase64String(Png), (string)parts[1]["image_url"]["url"]);
-            Assert.Contains("передаются следующим сообщением", (string)messages[toolIndex]["content"]);
+            Assert.Contains("passed in the next message", (string)messages[toolIndex]["content"]);
         }
 
         [Fact]
@@ -85,7 +85,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             var last = handler.Bodies[3];
             Assert.Equal(2, Parts(last).Count(p => (string)p["type"] == "image_url"));
-            Assert.Contains("изображение убрано из контекста", last);
+            Assert.Contains("image removed from the context", last);
         }
 
         [Fact]
@@ -98,7 +98,7 @@ namespace PilotIntelligentChat.Core.Tests
             var exported = agent.ExportHistory().ToString(Newtonsoft.Json.Formatting.None);
 
             Assert.DoesNotContain("base64", exported);
-            Assert.Contains("изображение убрано из контекста", exported);
+            Assert.Contains("image removed from the context", exported);
         }
 
         [Fact]
@@ -108,7 +108,7 @@ namespace PilotIntelligentChat.Core.Tests
             await agent.StartAsync(CancellationToken.None);
             agent.RestoreHistory(new JArray(
                 new JObject { ["role"] = "user", ["content"] = "раньше" },
-                new JObject { ["role"] = "user", ["content"] = "[изображение убрано из контекста; запроси его инструментом снова, если оно нужно]", ["_img"] = true }));
+                new JObject { ["role"] = "user", ["content"] = "[image removed from the context; request it with the tool again if you need it]", ["_img"] = true }));
 
             await agent.PromptAsync("дальше", CancellationToken.None);
 
@@ -133,7 +133,7 @@ namespace PilotIntelligentChat.Core.Tests
             var stop = await agent.PromptAsync("покажи", CancellationToken.None);
 
             Assert.Equal("end_turn", stop);
-            Assert.Contains(sink.Notices, n => n.Contains("не приняла изображение"));
+            Assert.Contains(sink.Notices, n => n.Contains("did not accept the image"));
             Assert.DoesNotContain("image_url", handler.Bodies[2]);
             Assert.Equal("без картинки", sink.AllText);
 
@@ -141,7 +141,7 @@ namespace PilotIntelligentChat.Core.Tests
             await agent.PromptAsync("ещё раз", CancellationToken.None);
             Assert.Equal(2, tools.Calls);
             Assert.DoesNotContain("image_url", handler.Bodies[4]);
-            Assert.Contains("модель их не принимает", handler.Bodies[4]);
+            Assert.Contains("this model does not accept them", handler.Bodies[4]);
         }
 
         [Fact]
@@ -152,7 +152,7 @@ namespace PilotIntelligentChat.Core.Tests
 
             await Assert.ThrowsAsync<AgentException>(() => agent.PromptAsync("покажи", CancellationToken.None));
 
-            Assert.DoesNotContain(sink.Notices, n => n.Contains("не приняла изображение"));
+            Assert.DoesNotContain(sink.Notices, n => n.Contains("did not accept the image"));
         }
 
         [Fact]

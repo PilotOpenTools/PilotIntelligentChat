@@ -1,4 +1,5 @@
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 using PilotIntelligentChat.Core.Pilot;
 
 namespace PilotIntelligentChat.Plugin.Hosting
@@ -14,7 +15,14 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public const string Title = "Чат с ИИ";
 
-        public static ChatProfile Create() => new ChatProfile
+        public static ChatProfile Create()
+        {
+            // Тексты окна написаны по-английски (это ключи) и переводятся на русский по таблице PilotRussian; язык интерфейса выбирает сам чат.
+            Loc.Register(LanguageCodes.Russian, PilotRussian.Entries);
+            return CreateProfile();
+        }
+
+        private static ChatProfile CreateProfile() => new ChatProfile
         {
             ProductId = ProductId,
             AppName = "Pilot",
@@ -23,6 +31,8 @@ namespace PilotIntelligentChat.Plugin.Hosting
             ToolServerName = "pilot",
             AutomationPrefix = "PilotChat",
             SecretEnvironmentPrefixes = new[] { "PILOT_" },
+            // Пункт «Без подтверждений» в списке режимов виден, только если пользователь сам разрешил его в настройках. Удаление, права и рассылки людям подтверждаются всё равно.
+            OfferUnattendedWrites = true,
             ToolGroups = PilotToolGroups.Declared,
             SystemPrompt =
                 "Ты ассистент внутри клиента Pilot-ICE (СЭД/PDM) и работаешь от имени пользователя, вошедшего в клиент. Отвечай по-русски, кратко и по делу.\n" +
@@ -38,25 +48,26 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 "Изменения (set_attribute, create_object) доступны, только если пользователь включил запись в окне чата. Перед изменением посмотри тип через get_type. Каждое изменение пользователь подтверждает карточкой в клиенте; если он отказал, не повторяй попытку без новой просьбы.",
             Branding = new ChatBranding
             {
-                InputPlaceholder = "Спросите агента о данных Pilot…",
+                InputPlaceholder = "Ask the agent about your Pilot data…",
                 ThemeFollowName = "Pilot",
-                WelcomeTitle = "Чем помочь в Pilot?",
-                WelcomeSubtitle = "Агент работает от вашей учётной записи и видит только то, что доступно вам: ищет объекты, читает атрибуты и структуру, видит выбранное в обозревателе.",
-                ContextLabel = "База",
-                ContextFallback = "база Pilot",
+                LanguageFollowName = "Pilot",
+                WelcomeTitle = "How can I help in Pilot?",
+                WelcomeSubtitle = "The agent works under your account and sees only what is available to you: it finds objects, reads attributes and structure, and sees what is selected in the explorer.",
+                ContextLabel = "Database",
+                ContextFallback = "Pilot database",
                 AccessHostName = "Pilot",
-                AccessHostLine = "Агент видит данные Pilot от имени вошедшего пользователя.",
-                WriteOnNotice = "Запись включена: агент сможет менять атрибуты и создавать объекты в Pilot, а при доступе к файлам и писать файлы. Каждое изменение подтверждается карточкой.",
-                WriteConfirmationNote = "Любая запись в Pilot выполняется только после вашего подтверждения.",
-                AllowedContextLabel = "Базы Pilot, где чат разрешён (имена через запятую; пусто: любая база)",
-                BuiltInEngineLabel = "Встроенный агент (внутри Pilot, без внешних программ)",
-                ContextDisabledFormat = "Чат отключён для базы «{0}». Разрешённые базы: {1}",
+                AccessHostLine = "The agent sees Pilot data on behalf of the signed-in user.",
+                WriteOnNotice = "Writing is on: the agent can change attributes and create objects in Pilot and, if file access is on, write files. Every change is confirmed with a card.",
+                WriteConfirmationNote = "Any write in Pilot happens only after your confirmation.",
+                AllowedContextLabel = "Pilot databases where the chat is allowed (names separated by commas; empty: any database)",
+                BuiltInEngineLabel = "Built-in agent (inside Pilot, no external programs)",
+                ContextDisabledFormat = "The chat is disabled for database “{0}”. Allowed databases: {1}",
                 Suggestions = new[]
                 {
-                    new ChatSuggestion("Кто я в Pilot?", "Учётная запись, должности и база", "Кто я в Pilot?", true),
-                    new ChatSuggestion("Найти документы", "Поиск по тексту и по типу объекта", "Найди документы про ", false),
-                    new ChatSuggestion("Структура базы", "Какие типы объектов есть и чем они отличаются", "Покажи основные типы объектов в базе и их назначение", true),
-                    new ChatSuggestion("Выбранное сейчас", "Что открыто в обозревателе Pilot", "Что выбрано в обозревателе?", true),
+                    new ChatSuggestion("Who am I in Pilot?", "Account, positions and database", "Who am I in Pilot?", true),
+                    new ChatSuggestion("Find documents", "Search by text and by object type", "Find documents about ", false),
+                    new ChatSuggestion("Database structure", "Which object types exist and how they differ", "Show the main object types in the database and what they are for", true),
+                    new ChatSuggestion("Selected now", "What is open in the Pilot explorer", "What is selected in the explorer?", true),
                 },
             },
         };

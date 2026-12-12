@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Ascon.Pilot.SDK;
 using PilotIntelligentChat.Core.Pilot;
+using NetIntelligentChat.Core.Localization;
 
 namespace PilotIntelligentChat.Plugin.Pilot
 {
@@ -361,7 +362,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 if (problems.Count > 0)
                     lines.Add("Пропущено из-за ошибок: " + problems.Count + ". Первые: " + string.Join("; ", problems.Take(3)));
 
-                return new WritePlan { Title = "Изменить объекты: " + plan.Items.Count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Change objects: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -567,7 +568,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 if (problems.Count > 0)
                     lines.Add("Пропущено из-за ошибок: " + problems.Count + ". Первые: " + string.Join("; ", problems.Take(3)));
 
-                return new WritePlan { Title = "Создать объекты: " + plan.Items.Count, Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Create objects: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 
@@ -695,7 +696,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 foreach (var grant in plan.Grants)
                     lines.Add("Выдать: " + grant.Title + " — " + grant.Level + (grant.Type == AccessType.Deny ? " (запрет)" : "") + ", " + grant.Inheritance
                               + (grant.Until == DateTime.MaxValue ? "" : ", до " + grant.Until.ToString("yyyy-MM-dd")));
-                return new WritePlan { Title = "Изменить права: " + plan.Items.Count + " объектов", Lines = lines.ToArray(), State = plan };
+                return new WritePlan { Title = Loc.F("Change access rights: {0} objects", plan.Items.Count), Lines = lines.ToArray(), State = plan };
             }).ConfigureAwait(false);
         }
 

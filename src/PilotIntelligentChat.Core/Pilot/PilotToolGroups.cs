@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 
 namespace PilotIntelligentChat.Core.Pilot
 {
@@ -30,20 +31,20 @@ namespace PilotIntelligentChat.Core.Pilot
 
         public static IReadOnlyList<ChatToolGroup> Declared { get; } = new[]
         {
-            new ChatToolGroup(Read, "Читать данные Pilot: поиск, структура, история, права",
-                "Поиск с условиями, обход дерева, люди и должности, история и права объектов, сравнение. Только чтение.", true),
-            new ChatToolGroup(Files, "Файлы документов: дубли, текст, таблицы, скачать и загрузить",
-                "Тексты документов и таблицы уходят модели выбранного провайдера. Скачивание и загрузка работают только в папках, разрешённых ниже в разделе «Файлы»; загрузка в Pilot подтверждается карточкой.", true),
-            new ChatToolGroup(Remarks, "Страницы и замечания: картинки страниц, чтение и рисование замечаний",
-                "Картинку страницы видит только модель с поддержкой изображений; страница уходит провайдеру модели. Рисование замечаний доступно в режиме записи и подтверждается карточкой.", true),
-            new ChatToolGroup(Reports, "Отчёты Pilot: читать, править, проверять и сохранять шаблоны .repx",
-                "Шаблоны отчётов (код и вёрстка) уходят модели выбранного провайдера. Сохранение отчёта в Pilot доступно в режиме записи и подтверждается карточкой с проверкой и отличиями; предыдущая версия файла остаётся в истории.", true),
-            new ChatToolGroup(Client, "Клиент Pilot: выбранное и открытое, окна выбора, переходы, уведомления",
-                "Чат видит, что выбрано в обозревателе и какой документ открыт, может открыть окно выбора объектов или подразделений, показать объект в обозревателе, открыть штатную карточку или права. Сами данные меняет только пользователь кнопками этих окон.", true),
-            new ChatToolGroup(Edit, "Менять данные Pilot: атрибуты, новые объекты, права, связи, подписи",
-                "Инструменты записи видны, только когда режим «Запись» включён под полем ввода. Каждое изменение подтверждается карточкой.", true),
-            new ChatToolGroup(Work, "Задания, чаты и настройки Pilot",
-                "Поиск и создание заданий и процессов, чтение чатов и отправка сообщений от вашего имени, настройки клиента. Переписка и настройки личные и уходят модели выбранного провайдера, поэтому группа выключена по умолчанию. Отправка и создание подтверждаются карточкой.", false),
+            new ChatToolGroup(Read, Loc.K("Read Pilot data: search, structure, history, access rights"),
+                Loc.K("Search with conditions, tree traversal, people and positions, history and access rights of objects, comparison. Read only."), true),
+            new ChatToolGroup(Files, Loc.K("Document files: duplicates, text, tables, download and upload"),
+                Loc.K("Document texts and tables go to the model of the chosen provider. Download and upload work only in the folders allowed below in the “Files” section; uploading to Pilot is confirmed with a card."), true),
+            new ChatToolGroup(Remarks, Loc.K("Pages and remarks: page images, reading and drawing remarks"),
+                Loc.K("Only a model that supports images sees the page picture; the page goes to the model's provider. Drawing remarks is available in a write mode and is confirmed with a card."), true),
+            new ChatToolGroup(Reports, Loc.K("Pilot reports: read, edit, validate and save .repx templates"),
+                Loc.K("Report templates (code and layout) go to the model of the chosen provider. Saving a report to Pilot is available in a write mode and is confirmed with a card showing the check and the differences; the previous file version stays in the history."), true),
+            new ChatToolGroup(Client, Loc.K("Pilot client: what is selected and open, pickers, navigation, notifications"),
+                Loc.K("The chat sees what is selected in the explorer and which document is open, and can open a picker for objects or org units, show an object in the explorer, or open the standard card or access rights. Only the user changes data, with the buttons of those windows."), true),
+            new ChatToolGroup(Edit, Loc.K("Change Pilot data: attributes, new objects, access rights, links, signatures"),
+                Loc.K("Write tools are visible only when “Ask first” or “No confirmations” is chosen under the input box. In “Ask first” every change is confirmed with a card; in “No confirmations” there are no cards, except for bulk edits, access rights, signatures, tasks, messages and file deletion."), true),
+            new ChatToolGroup(Work, Loc.K("Tasks, chats and Pilot settings"),
+                Loc.K("Searching and creating tasks and workflows, reading chats and sending messages on your behalf, client settings. Correspondence and settings are personal and go to the model of the chosen provider, so the group is off by default. Sending and creating are confirmed with a card."), false),
         };
 
         public static string TitleOf(string id) => Declared.FirstOrDefault(g => g.Id == id)?.Title ?? id;

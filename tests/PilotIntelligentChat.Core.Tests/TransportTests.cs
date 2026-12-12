@@ -243,7 +243,7 @@ namespace PilotIntelligentChat.Core.Tests
 
                 Assert.Equal(7, (int)error["id"]);
                 Assert.Equal(RpcCodes.HostClosed, (int)error["error"]["code"]);
-                Assert.Contains("Приложение закрыто", (string)error["error"]["message"]);
+                Assert.Contains("The application is closed", (string)error["error"]["message"]);
                 Assert.True(relay.HostLost);
 
                 agent.WriterA.Dispose();

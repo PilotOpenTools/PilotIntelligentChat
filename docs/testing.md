@@ -59,7 +59,11 @@ CI (`.github/workflows/ci.yml`) на Windows собирает решение с 
 |---|---|
 | `PilotChatOpen` | Пункт «Чат с ИИ» в главном меню |
 | `PilotChatInput`, `PilotChatSend`, `PilotChatStop` | Поле ввода, «Отправить», «Остановить» |
-| `PilotChatNew`, `PilotChatSettings`, `PilotChatModeRead`, `PilotChatModeWrite` | «Новый чат», «Настройки», переключатель режима («Чтение» и «Запись») |
+| `PilotChatNew`, `PilotChatSettings` | «Новый чат», «Настройки» |
+| `PilotChatMode` | Кнопка «Режим» под полем ввода; нажатие открывает список (Shift+Tab в поле ввода переключает режим по кругу) |
+| `PilotChatModeRead`, `PilotChatModeWrite`, `PilotChatModeAuto` | Строки открытого списка: «Только чтение», «С подтверждением» (бывший «Запись»), «Без подтверждений» (есть, только если разрешён в настройках). Кликать нужно в два шага: сначала `PilotChatMode`, потом строку |
+| `PilotChatEffort` | Кнопка «Рассуждение: …» (видна для рассуждающих моделей); строки списка Авто/Низкое/Среднее/Высокое/Максимальное |
+| `PilotChatSettingsLanguage`, `PilotChatSettingsAllowUnattended`, `PilotChatSettingsAlwaysEffort` | Настройки: язык интерфейса, «Разрешить режим «Без подтверждений»», «Всегда показывать выбор рассуждения» |
 | `PilotChatTranscript`, `PilotChatStatus` | История беседы, строка состояния |
 | `PilotChatAssistant`, `PilotChatUser`, `PilotChatError` | Сообщения ассистента, пользователя и об ошибке |
 | `PilotChatApprove`, `PilotChatReject` | Кнопки карточки подтверждения записи |

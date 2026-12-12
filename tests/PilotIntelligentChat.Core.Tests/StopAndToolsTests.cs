@@ -84,9 +84,9 @@ namespace PilotIntelligentChat.Core.Tests
             var first = (string)JObject.Parse(handler.Bodies[0])["messages"][0]["content"];
             var second = (string)JObject.Parse(handler.Bodies[1])["messages"][0]["content"];
             Assert.StartsWith("СИСТЕМА", first);
-            Assert.Contains("Только чтение", first);
+            Assert.Contains("Read only", first);
             Assert.DoesNotContain("set_attribute", first);
-            Assert.Contains("режим записи", second);
+            Assert.Contains("Writing is on now", second);
             Assert.Contains("set_attribute", second);
             Assert.Contains("create_object", second);
         }
