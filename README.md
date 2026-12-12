@@ -2,7 +2,7 @@
 
 Чат с ИИ-агентом внутри клиента Pilot-ICE. Агент видит контекст Pilot (текущего пользователя, выбранные объекты, дерево документов, типы и атрибуты) через инструменты, которые модуль отдаёт ему напрямую из клиента. Отдельного входа в Pilot не нужно: агент работает от имени того, кто уже вошёл в клиент.
 
-Окно, агент, провайдеры, история и дополнения общие для разных приложений и живут в отдельном открытом репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat), подключённом подмодулем (`external/NetIntelligentChat`). Здесь только то, что относится к Pilot: инструменты, профиль (тексты и подсказки), вкладка клиента, шлюз к SDK. Тот же чат можно встроить в Revit и другие приложения.
+Окно, агент, провайдеры, история и дополнения общие для разных приложений и живут в отдельном открытом репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat), подключённом пакетом NuGet [NetIntelligentChat.Sources](https://www.nuget.org/packages/NetIntelligentChat.Sources). Здесь только то, что относится к Pilot: инструменты, профиль (тексты и подсказки), вкладка клиента, шлюз к SDK. Тот же чат можно встроить в Revit и другие приложения.
 
 Модуль состоит из одной сборки `PilotIntelligentChat.ext2.dll`. Агент по умолчанию встроенный: он работает внутри процесса клиента, не запускает внешних программ и не открывает локальных портов. Это важно там, где политика безопасности запрещает запуск неутверждённых программ.
 
@@ -34,16 +34,15 @@
 
 ## Сборка
 
-Нужны .NET SDK 8 и Windows (на Linux модуль тоже компилируется, но запускать его там негде). Общий чат подтягивается подмодулем:
+Нужны .NET SDK 8 и Windows (на Linux модуль тоже компилируется, но запускать его там негде). Общий чат подтягивается пакетами NuGet (`NetIntelligentChat.Core`, `NetIntelligentChat.Sources`), версия задана в `Directory.Build.props` (`NicVersion`):
 
 ```
-git clone --recurse-submodules https://github.com/mahach666/PilotIntelligentChat
-# или в готовом клоне: git submodule update --init
+git clone https://github.com/mahach666/PilotIntelligentChat
 dotnet build PilotIntelligentChat.sln -c Release
 dotnet test tests/PilotIntelligentChat.Core.Tests -c Release
 ```
 
-Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, задайте в csproj плагина `<NicWithExternalEngines>false</NicWithExternalEngines>` до `Import`.
+Чтобы внешние движки (OpenCode, Goose) не попали в сборку совсем, задайте в csproj плагина `<NicWithExternalEngines>false</NicWithExternalEngines>`.
 
 Debug-сборка на Windows сама копирует модуль в папку `Development` установленного клиента. Подробности в [docs/architecture.md](docs/architecture.md).
 

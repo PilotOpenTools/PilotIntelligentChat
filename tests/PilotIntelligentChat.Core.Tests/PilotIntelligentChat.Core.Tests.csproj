@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Тесты части Pilot (PilotTools с поддельным шлюзом) и сквозные проверки общего чата на настоящих инструментах Pilot:
-       агент, история, сеанс с ACP-движком, MCP-сервер, канал. Остальные тесты общего чата лежат в подмодуле (tests\NetIntelligentChat.Core.Tests). -->
+       агент, история, MCP-сервер, канал. Остальные тесты общего чата (в том числе сеанс с ACP-движком) лежат в репозитории NetIntelligentChat. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>false</IsPackable>
@@ -20,20 +20,11 @@
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj" />
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Markup\PilotIntelligentChat.Markup.csproj" />
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Pdf\PilotIntelligentChat.Pdf.csproj" />
-    <ProjectReference Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- Настоящие PDF разных производителей (reportlab, LibreOffice) и скан без текстового слоя. -->
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\*.pdf" LogicalName="Fixtures.%(Filename)%(Extension)" />
   </ItemGroup>
-
-  <!-- Поддельный ACP-движок кладём рядом с тестами: ChatSession запускает его как «dotnet NetIntelligentChat.FakeEngine.dll». -->
-  <Target Name="CopyFakeEngine" AfterTargets="Build">
-    <ItemGroup>
-      <FakeEngineFile Include="..\..\external\NetIntelligentChat\tests\NetIntelligentChat.FakeEngine\bin\$(Configuration)\net8.0\**\*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(FakeEngineFile)" DestinationFolder="$(OutDir)fake-engine\%(RecursiveDir)" SkipUnchangedFiles="true" />
-  </Target>
 
 </Project>

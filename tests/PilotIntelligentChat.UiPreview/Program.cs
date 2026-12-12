@@ -18,7 +18,7 @@ namespace PilotIntelligentChat.UiPreview
 {
     /// <summary>
     /// Рисует окно чата с профилем Pilot (тексты, подсказки, подписи настроек) на английском и на русском без клиента Pilot. Общий вид окна проверяет стенд
-    /// подмодуля (external\NetIntelligentChat\tests\NetIntelligentChat.UiPreview); здесь только то, что задаёт Pilot.
+    /// репозитория NetIntelligentChat (tests/NetIntelligentChat.UiPreview); здесь только то, что задаёт Pilot.
     /// Запускается на Windows в CI: сбой при разборе стилей или построении окна даёт ненулевой код возврата.
     /// </summary>
     internal static class Program

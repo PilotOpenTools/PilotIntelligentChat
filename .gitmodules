@@ -1,4 +1,0 @@
-[submodule "external/NetIntelligentChat"]
-	path = external/NetIntelligentChat
-	url = https://github.com/mahach666/NetIntelligentChat
-	branch = claude/project-thread-37oeae
