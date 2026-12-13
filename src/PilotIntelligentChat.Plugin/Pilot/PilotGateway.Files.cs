@@ -139,6 +139,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var table = new PilotTable { Columns = new[] { "objectId", "object", "version", "created", "by", "reason", "fileId", "name", "size", "md5" } };
                 var missing = 0;
                 var unreadable = 0;
+                var hidden = 0;
                 foreach (var id in ids)
                 {
                     if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
@@ -162,6 +163,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                             var by = snapshot.CreatorId > 0 ? _repository.GetPerson(snapshot.CreatorId)?.DisplayName : null;
                             var reason = snapshot.Reason ?? "";
                             var files = snapshot.Files.ToList();
+                            var service = files.RemoveAll(f => IsClientServiceFile(f.Name));
+                            hidden += service;
                             if (files.Count == 0)
                                 table.Rows.Add(new object[] { id.ToString(), o.DisplayName, pair.Key, created, by, reason, null, null, null, null });
                             foreach (var file in files)
@@ -180,10 +183,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     notes.Add("Не загрузились или недоступны: " + missing + " из " + ids.Length + " объектов");
                 if (unreadable > 0)
                     notes.Add("Не читаются версии: " + unreadable + " (клиент отдаёт снимок ненадолго, повтори вызов)");
+                if (hidden > 0)
+                    notes.Add("Служебных файлов клиента скрыто: " + hidden);
                 table.Note = notes.Count == 0 ? null : string.Join(". ", notes);
                 return table;
             }).ConfigureAwait(false);
         }
+
+        /// <summary>Служебный файл самого клиента (в версиях у документа виден «PilotTextLabels», по живой проверке 0.3.1): в списке версий он только мешает.</summary>
+        private static bool IsClientServiceFile(string name) =>
+            !string.IsNullOrEmpty(name) && name.StartsWith("PilotTextLabels", StringComparison.OrdinalIgnoreCase);
 
         private async Task<IFile> FindFileAsync(Guid objectId, Guid fileId)
         {
@@ -696,7 +705,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 if (plan.Objects.Count == 0 && sourceObjects > 0)
                     throw new PilotToolException("Исходные файлы документа (kind=source в get_files) чат пока не убирает: как это делает клиент, на живом клиенте не проверено. Убери их во вкладке «ФАЙЛЫ» клиента.");
                 if (plan.Objects.Count == 0)
-                    throw new PilotToolException("Удалять нечего: таких файлов у объектов уже нет (get_files покажет текущие).");
+                    throw new PilotToolException("Удалять нечего: таких файлов у объектов уже нет (get_files покажет текущие; исходные файлы документа, kind=source, чат не убирает).");
 
                 var count = plan.Objects.Sum(o => o.Files.Count);
                 var lines = new List<string>

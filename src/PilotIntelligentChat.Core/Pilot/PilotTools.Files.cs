@@ -699,7 +699,13 @@ namespace PilotIntelligentChat.Core.Pilot
                 foreach (var file in await FilesOfAsync(args, MaxFileObjects, false, ct).ConfigureAwait(false))
                     Add(file.ObjectId, file.FileId);
                 if (request.Items.Count == 0)
+                {
+                    var sources = (await FilesOfAsync(args, MaxFileObjects, true, ct).ConfigureAwait(false)).Where(file => file.Kind == SourceKind).ToList();
+                    if (sources.Count > 0)
+                        throw new PilotToolException("По маске «" + Optional(args, "name") + "» нашлись только исходные файлы документа (kind=source): " + string.Join(", ", sources.Take(5).Select(file => file.Name)) +
+                                                     ". Чат их не убирает, убери во вкладке «ФАЙЛЫ» клиента.");
                     throw new PilotToolException("По маске «" + Optional(args, "name") + "» у этих объектов файлов нет.");
+                }
             }
             else if (Optional(args, "set") != null)
             {
