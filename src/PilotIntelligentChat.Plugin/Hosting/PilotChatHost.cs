@@ -107,6 +107,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Tools(services => new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo, extra),
                     services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy))
+                .Defaults(PilotDefaults.FirstRun)
                 .StandardModules();
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());
