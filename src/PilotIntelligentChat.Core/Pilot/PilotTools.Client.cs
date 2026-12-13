@@ -170,7 +170,7 @@ namespace PilotIntelligentChat.Core.Pilot
             }
 
             var done = await _gateway.ShowInClientAsync(request, ct).ConfigureAwait(false);
-            return McpToolResult.Ok(new { shown = true, done });
+            return McpToolResult.Ok(new { shown = true, done, hint = "Выделение в get_client_context после этого может остаться прежним: клиент не всегда сообщает чату о смене выбора программой." });
         }
 
         private async Task<McpToolResult> OpenDialogAsync(JObject args, CancellationToken ct)

@@ -239,7 +239,7 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             var ids = ObjectIds(args, 50);
             var table = await _gateway.GetHistoryAsync(ids, Clamp(Int(args, "max", 100), 1, 1000), ct).ConfigureAwait(false);
-            return TableResult(table, "История (" + ids.Length + " объектов)", 30);
+            return TableResult(table, "История (" + RuPlural.Count(ids.Length, "объект", "объекта", "объектов") + ")", 30);
         }
 
         private async Task<McpToolResult> GetObjectAsync(JObject args, CancellationToken ct)

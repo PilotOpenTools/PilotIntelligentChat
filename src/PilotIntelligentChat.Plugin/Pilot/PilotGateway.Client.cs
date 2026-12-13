@@ -96,7 +96,19 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 RequireTabs();
                 if (!string.IsNullOrEmpty(request.Tab))
                 {
-                    _tabs.OpenStandardTab(StandardTab(request.Tab));
+                    var standard = StandardTab(request.Tab);
+                    var openTitles = _tabs.GetTabPageTitles()?.ToArray() ?? new string[0];
+                    var already = FindOpenStandardTab(request.Tab, openTitles);
+                    if (already != null)
+                    {
+                        // OpenStandardTab при каждом вызове открывает новую вкладку: открытую просто делаем активной.
+                        _tabs.ActivateTabPage(already);
+                        return "вкладка " + request.Tab + " уже открыта, она активна";
+                    }
+                    _tabs.OpenStandardTab(standard);
+                    var title = _tabs.GetActiveTabPageTitle();
+                    if (!string.IsNullOrEmpty(title) && !openTitles.Contains(title))
+                        _openedStandardTabs[request.Tab] = title;
                     return "открыта вкладка " + request.Tab;
                 }
 
@@ -138,7 +150,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         return "открыта карточка объекта";
                     case "sharing":
                         dialogs.ShowSharingSettingsDialog(request.Ids, Options(dialogs.NewOptions(), null, null, null, true));
-                        return "открыты права доступа (" + request.Ids.Length + " объектов)";
+                        return "открыты права доступа (" + RuPlural.Count(request.Ids.Length, "объект", "объекта", "объектов") + ")";
                     case "create":
                     {
                         RequireModifier();
@@ -190,6 +202,29 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             var window = System.Windows.Application.Current?.MainWindow;
             return window == null ? IntPtr.Zero : new WindowInteropHelper(window).Handle;
+        }
+
+        /// <summary>Заголовки стандартных вкладок клиента по языкам: так находим уже открытую вкладку, которую открыл не чат.</summary>
+        private static readonly Dictionary<string, string[]> StandardTabTitles = new Dictionary<string, string[]>
+        {
+            ["tasks"] = new[] { "Задания", "Tasks" },
+            ["chats"] = new[] { "Чаты", "Chats" },
+            ["reports"] = new[] { "Отчёты", "Reports" },
+            ["docs"] = new[] { "Документы", "Documents" },
+        };
+
+        /// <summary>Заголовки вкладок, которые открыл сам чат (имя вкладки → заголовок): у других языков клиента заголовки другие.</summary>
+        private readonly Dictionary<string, string> _openedStandardTabs = new Dictionary<string, string>();
+
+        private string FindOpenStandardTab(string name, string[] titles)
+        {
+            bool Is(string title, string candidate) =>
+                string.Equals(title, candidate, StringComparison.OrdinalIgnoreCase) || title.StartsWith(candidate + " (", StringComparison.OrdinalIgnoreCase);
+            if (_openedStandardTabs.TryGetValue(name, out var remembered) && titles.Contains(remembered))
+                return remembered;
+            if (StandardTabTitles.TryGetValue(name, out var known))
+                return titles.FirstOrDefault(t => known.Any(k => Is(t, k)));
+            return null;
         }
 
         private static StandardTabType StandardTab(string name)

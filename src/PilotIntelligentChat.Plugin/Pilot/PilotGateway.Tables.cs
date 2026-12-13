@@ -195,7 +195,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             switch (field)
             {
                 case "id": return o.Id.ToString();
-                case "name": return o.DisplayName;
+                case "name": return NameOf(o);
                 case "type": return o.Type?.Name;
                 case "typeTitle": return o.Type?.Title;
                 case "parentId": return o.ParentId == Guid.Empty ? null : o.ParentId.ToString();
@@ -233,7 +233,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 if (!ancestors.TryGetValue(current.ParentId, out var parent) || parent.State != DataState.Loaded)
                     break;
-                if (parent.Id == SystemObjectIds.RootObjectId)
+                if (IsSystemRoot(parent.Id))
                     break;
                 names.Add(parent.DisplayName);
                 current = parent;
