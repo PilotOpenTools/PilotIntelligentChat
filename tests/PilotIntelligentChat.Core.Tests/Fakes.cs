@@ -350,11 +350,17 @@ namespace PilotIntelligentChat.Core.Tests
 
             /// <summary>Что Pilot сообщает как md5; по умолчанию настоящая сумма содержимого.</summary>
             public string Md5 { get; set; }
+
+            /// <summary>Исходный файл: ObjectId = дочерний объект типа File, ParentId = документ.</summary>
+            public Guid? ParentId { get; set; }
         }
 
         public List<FakeFile> FileStore { get; } = new List<FakeFile>();
         public int FileReads { get; private set; }
         public UploadRequest LastUpload { get; private set; }
+
+        /// <summary>Значение includeSource каждого вызова GetFilesTableAsync по порядку.</summary>
+        public List<bool> IncludeSourceCalls { get; } = new List<bool>();
         public DeleteFilesRequest LastDeleteFiles { get; private set; }
 
         /// <summary>Подменяет сумму, которую «посчитал» CopyFileToDiskAsync (проверка несовпадения).</summary>
@@ -373,12 +379,13 @@ namespace PilotIntelligentChat.Core.Tests
                 return string.Concat(md5.ComputeHash(bytes).Select(b => b.ToString("x2")));
         }
 
-        public Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken c)
+        public Task<PilotTable> GetFilesTableAsync(Guid[] ids, bool includeSource, CancellationToken c)
         {
             Calls.Add("get_files:" + ids.Length);
-            var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified" } };
-            foreach (var f in FileStore.Where(x => ids.Contains(x.ObjectId)))
-                table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, f.FileId.ToString(), f.Name, (long)f.Bytes.Length, f.Md5 ?? HexMd5(f.Bytes), "2026-01-02T03:04:05" });
+            IncludeSourceCalls.Add(includeSource);
+            var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified", "kind", "parentId" } };
+            foreach (var f in FileStore.Where(x => ids.Contains(x.ObjectId) || (includeSource && x.ParentId.HasValue && ids.Contains(x.ParentId.Value))))
+                table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, f.FileId.ToString(), f.Name, (long)f.Bytes.Length, f.Md5 ?? HexMd5(f.Bytes), "2026-01-02T03:04:05", f.ParentId.HasValue ? "source" : "file", f.ParentId?.ToString() });
             table.Total = table.Rows.Count;
             return Task.FromResult(table);
         }

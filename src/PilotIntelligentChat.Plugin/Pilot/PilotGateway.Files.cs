@@ -34,13 +34,73 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         // ---- список файлов ----
 
-        public async Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken cancellation)
+        // Исходный файл документа («Добавить исходный файл» в клиенте) — дочерний объект типа File с именем в $Title и одним файлом в составе. Связей у него нет,
+        // вкладка «ФАЙЛЫ» показывает именно такие дочерние объекты (проверено на клиенте 26.20), а состав самого документа она не показывает.
+        private const string SourceFileType = SystemTypeNames.PROJECT_FILE;
+        private const string SourceTitleAttribute = SystemAttributeNames.PROJECT_ITEM_NAME;
+
+        // Тип дочернего объекта берём из TypesByChildren; если клиент его не назвал, смотрим сами объекты, но не больше этого числа на документ.
+        private const int SourceProbeChildren = 50;
+        private const int SourceMaxPerCall = 500;
+
+        private sealed class SourceChild
+        {
+            public Guid ParentId;
+            public IDataObject Object;
+        }
+
+        /// <summary>Исходные файлы документов: их дочерние объекты типа File (не в корзине). Вызывать вне потока интерфейса.</summary>
+        private async Task<List<SourceChild>> LoadSourceChildrenAsync(IEnumerable<Guid> parentIds, IDictionary<Guid, IDataObject> loaded)
+        {
+            var typeId = await OnUi(() =>
+            {
+                var type = _repository.GetType(SourceFileType);
+                return type == null || string.IsNullOrEmpty(type.Name) ? -1 : type.Id;
+            }).ConfigureAwait(false);
+            if (typeId < 0)
+                return new List<SourceChild>();
+
+            var parentOf = new Dictionary<Guid, Guid>();
+            await OnUi(() =>
+            {
+                foreach (var id in parentIds)
+                {
+                    if (!loaded.TryGetValue(id, out var parent) || parent.State != DataState.Loaded)
+                        continue;
+                    var probed = 0;
+                    foreach (var child in parent.Children)
+                    {
+                        if (parentOf.Count >= SourceMaxPerCall)
+                            break;
+                        if (parent.TypesByChildren != null && parent.TypesByChildren.TryGetValue(child, out var childType))
+                        {
+                            if (childType == typeId)
+                                parentOf[child] = id;
+                        }
+                        else if (probed++ < SourceProbeChildren)
+                            parentOf[child] = id;
+                    }
+                }
+                return 0;
+            }).ConfigureAwait(false);
+            if (parentOf.Count == 0)
+                return new List<SourceChild>();
+
+            var children = await LoadManyAsync(parentOf.Keys.ToList()).ConfigureAwait(false);
+            return await OnUi(() => parentOf
+                .Where(pair => children.TryGetValue(pair.Key, out var c) && c.State == DataState.Loaded && c.Type != null && c.Type.Name == SourceFileType && !InBin(c) && !Gone(c))
+                .Select(pair => new SourceChild { ParentId = pair.Value, Object = children[pair.Key] })
+                .ToList()).ConfigureAwait(false);
+        }
+
+        public async Task<PilotTable> GetFilesTableAsync(Guid[] ids, bool includeSource, CancellationToken cancellation)
         {
             var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
             RequireSomeLoaded(ids, loaded);
+            var sources = includeSource ? await LoadSourceChildrenAsync(ids, loaded).ConfigureAwait(false) : new List<SourceChild>();
             return await OnUi(() =>
             {
-                var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified" } };
+                var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified", "kind", "parentId" } };
                 var missing = 0;
                 foreach (var id in ids)
                 {
@@ -50,7 +110,14 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         continue;
                     }
                     foreach (var file in o.Files)
-                        table.Rows.Add(new object[] { id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", PilotTime.Iso(file.Modified) });
+                        table.Rows.Add(new object[] { id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", PilotTime.Iso(file.Modified), "file", null });
+                    // Исходные файлы идут после файлов самого документа: без имени файл берётся первым из своих.
+                    foreach (var source in sources.Where(s => s.ParentId == id))
+                        foreach (var file in source.Object.Files)
+                            table.Rows.Add(new object[]
+                            {
+                                source.Object.Id.ToString(), o.DisplayName + " (исходный файл)", file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", PilotTime.Iso(file.Modified), "source", id.ToString(),
+                            });
                 }
                 table.Total = table.Rows.Count;
                 if (missing > 0)
@@ -276,6 +343,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
         public async Task<WritePlan> PlanUploadFilesAsync(UploadRequest request, CancellationToken cancellation)
         {
             RequireModifier();
+            if (request.AsSource)
+                return await PlanUploadSourceAsync(request).ConfigureAwait(false);
             var ids = request.Items.Select(i => i.ObjectId).Distinct().ToArray();
             var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
 
@@ -403,6 +472,182 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return BulkOutcome(ReportItems(plan.Objects, o => o.Id, o => o.Name), results, timer);
         }
 
+        // ---- загрузка исходных файлов документа ----
+
+        private sealed class SourceUploadItem
+        {
+            public Guid NewId;
+            public Guid ParentId;
+            public string ParentName;
+            public string Path;
+            public string FileName;
+            public long Size;
+            public bool Skip;
+        }
+
+        private sealed class UploadSourcePlan
+        {
+            public readonly List<SourceUploadItem> Items = new List<SourceUploadItem>();
+        }
+
+        /// <summary>
+        /// Исходный файл добавляется так же, как делает клиент: новый дочерний объект типа File документа, имя вкладки в $Title, файл в его составе.
+        /// Связей не создаём: клиент их тоже не создаёт, а ручное добавление связи в этом клиенте бросает NotSupportedException.
+        /// </summary>
+        private async Task<WritePlan> PlanUploadSourceAsync(UploadRequest request)
+        {
+            var ids = request.Items.Select(i => i.ObjectId).Distinct().ToArray();
+            var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
+            var existing = await LoadSourceChildrenAsync(ids, loaded).ConfigureAwait(false);
+
+            return await OnUi(() =>
+            {
+                var type = _repository.GetType(SourceFileType);
+                if (type == null || string.IsNullOrEmpty(type.Name))
+                    throw new PilotToolException("В этой базе нет типа «" + SourceFileType + "»: исходные файлы добавить некуда. Загрузи без as=source.");
+
+                var plan = new UploadSourcePlan();
+                var problems = new List<string>();
+                foreach (var id in ids)
+                {
+                    if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
+                    {
+                        problems.Add(id + ": не загрузился или недоступен");
+                        continue;
+                    }
+                    if (o.Type != null && o.Type.Name == SourceFileType)
+                    {
+                        problems.Add(Quote(Short(o.DisplayName, 40)) + ": это сам исходный файл, их добавляют документу");
+                        continue;
+                    }
+
+                    var have = existing.Where(s => s.ParentId == id).SelectMany(s => s.Object.Files).Select(f => f.Name).ToList();
+                    foreach (var item in request.Items.Where(i => i.ObjectId == id))
+                        plan.Items.Add(new SourceUploadItem
+                        {
+                            NewId = Guid.NewGuid(),
+                            ParentId = id,
+                            ParentName = o.DisplayName,
+                            Path = item.Path,
+                            FileName = item.FileName,
+                            Size = item.Size,
+                            Skip = !request.AddWhenExists && have.Any(n => string.Equals(n, item.FileName, StringComparison.OrdinalIgnoreCase)),
+                        });
+                }
+                RaiseProblems(problems, ids.Length);
+
+                var toSend = plan.Items.Where(i => !i.Skip).ToList();
+                var skipped = plan.Items.Count - toSend.Count;
+                if (toSend.Count == 0)
+                    return new WritePlan
+                    {
+                        Title = Loc.F("Upload files to Pilot: {0}", 0),
+                        Lines = new string[0],
+                        State = plan,
+                        NothingToDo = "Ничего не загружено: " + RuPlural.Count(skipped, "исходный файл", "исходных файла", "исходных файлов") + " с такими именами у документов уже есть. addWhenExists=true загрузит ещё раз.",
+                    };
+
+                var lines = new List<string>
+                {
+                    "Исходные файлы документов: " + toSend.Select(i => i.ParentId).Distinct().Count() + ", файлов: " + toSend.Count + " (" + (toSend.Sum(f => f.Size) / 1048576.0).ToString("0.#") + " МБ)",
+                    "Каждый файл станет дочерним объектом типа «" + SourceFileType + "» документа, как при «Добавить исходный файл» в клиенте; виден на вкладке «ФАЙЛЫ».",
+                };
+                if (skipped > 0)
+                    lines.Add("Пропущены, такое имя уже есть: " + skipped);
+                foreach (var group in toSend.GroupBy(i => i.ParentId).Take(3))
+                    lines.Add(Quote(Short(group.First().ParentName, 40)) + ": " + string.Join(", ", group.Take(3).Select(f => f.FileName)));
+                return new WritePlan { Title = Loc.F("Upload files to Pilot: {0}", toSend.Count), Lines = lines.ToArray(), State = plan };
+            }).ConfigureAwait(false);
+        }
+
+        private async Task<WriteOutcome> ApplyUploadSourceAsync(UploadSourcePlan plan)
+        {
+            var timer = Stopwatch.StartNew();
+            var results = new Dictionary<Guid, ChunkResult>();
+            foreach (var item in plan.Items.Where(i => i.Skip))
+                results[item.NewId] = new ChunkResult { Result = "exists", Message = "такой исходный файл уже есть, пропущено" };
+
+            var stopped = false;
+            foreach (var chunk in SourceUploadChunks(plan.Items.Where(i => !i.Skip).ToList()))
+            {
+                if (stopped)
+                {
+                    foreach (var item in chunk)
+                        results[item.NewId] = new ChunkResult { Result = "skipped", Message = "не выполнено: остановлено после отклонения сервером" };
+                    continue;
+                }
+
+                var ready = new List<SourceUploadItem>();
+                foreach (var item in chunk)
+                {
+                    if (File.Exists(item.Path))
+                        ready.Add(item);
+                    else
+                        results[item.NewId] = new ChunkResult { Result = "failed", Message = "файла уже нет на диске: " + item.FileName };
+                }
+                if (ready.Count == 0)
+                    continue;
+
+                try
+                {
+                    await OnUi(() =>
+                    {
+                        Modify(m =>
+                        {
+                            var type = FindType(SourceFileType);
+                            foreach (var item in ready)
+                            {
+                                var builder = m.CreateById(item.NewId, item.ParentId, type);
+                                builder.SetAttribute(SourceTitleAttribute, item.FileName);
+                                builder.AddFile(item.Path);
+                            }
+                        });
+                        return 0;
+                    }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    foreach (var item in ready)
+                        results[item.NewId] = new ChunkResult { Result = "rejected", Message = "не записан: " + ex.Message };
+                    stopped = true;
+                    continue;
+                }
+
+                var bytes = ready.Sum(i => i.Size);
+                var timeout = TimeSpan.FromSeconds(Math.Min(1200, 60 + bytes / 1048576.0 * 5));
+                var expected = ready.ToDictionary(i => i.NewId);
+                var settled = await WaitSettledAsync(ready.Select(i => i.NewId).ToArray(),
+                    o => o.Files.Any(f => string.Equals(f.Name, expected[o.Id].FileName, StringComparison.OrdinalIgnoreCase) && f.Size == expected[o.Id].Size), timeout).ConfigureAwait(false);
+                foreach (var pair in settled)
+                {
+                    if (pair.Value.Result == "ok" && string.IsNullOrEmpty(pair.Value.Message))
+                        pair.Value.Message = "добавлен исходный файл";
+                    results[pair.Key] = pair.Value;
+                }
+                stopped = settled.Values.Any(r => r.Result == "rejected");
+            }
+            return BulkOutcome(ReportItems(plan.Items, i => i.NewId, i => i.ParentName + ": " + i.FileName), results, timer);
+        }
+
+        private static IEnumerable<List<SourceUploadItem>> SourceUploadChunks(List<SourceUploadItem> items)
+        {
+            var current = new List<SourceUploadItem>();
+            long bytes = 0;
+            foreach (var item in items)
+            {
+                if (current.Count > 0 && (current.Count >= UploadChunkObjects || bytes + item.Size > UploadChunkBytes))
+                {
+                    yield return current;
+                    current = new List<SourceUploadItem>();
+                    bytes = 0;
+                }
+                current.Add(item);
+                bytes += item.Size;
+            }
+            if (current.Count > 0)
+                yield return current;
+        }
+
         // ---- убрать файлы ----
 
         private sealed class DeleteFilesObject
@@ -428,11 +673,18 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var plan = new DeleteFilesPlan();
                 var problems = new List<string>();
                 var missingFiles = 0;
+                var sourceObjects = 0;
                 foreach (var id in ids)
                 {
                     if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
                     {
                         problems.Add(id + ": не загрузился или недоступен");
+                        continue;
+                    }
+                    if (o.Type != null && o.Type.Name == SourceFileType)
+                    {
+                        // Как клиент убирает исходный файл (корзина объекта или RemoveFile) и что при этом видно на вкладке «ФАЙЛЫ», на живом клиенте не проверено.
+                        sourceObjects++;
                         continue;
                     }
 
@@ -449,6 +701,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         plan.Objects.Add(target);
                 }
                 RaiseProblems(problems, ids.Length);
+                if (plan.Objects.Count == 0 && sourceObjects > 0)
+                    throw new PilotToolException("Исходные файлы документа (kind=source в get_files) чат пока не убирает: как это делает клиент, на живом клиенте не проверено. Убери их во вкладке «ФАЙЛЫ» клиента.");
                 if (plan.Objects.Count == 0)
                     throw new PilotToolException("Удалять нечего: таких файлов у объектов уже нет (get_files покажет текущие).");
 
@@ -460,6 +714,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 };
                 if (missingFiles > 0)
                     lines.Add("Не найдены у объекта, пропущены: " + missingFiles);
+                if (sourceObjects > 0)
+                    lines.Add("Исходные файлы документа (kind=source) чат не убирает, пропущено объектов: " + sourceObjects);
                 foreach (var obj in plan.Objects.Take(ExamplesShown))
                     lines.Add(Quote(Short(obj.Name, 40)) + ": " + string.Join(", ", obj.Files.Take(3).Select(f => f.Value)) + (obj.Files.Count > 3 ? " и ещё " + (obj.Files.Count - 3) : ""));
                 if (plan.Objects.Count > ExamplesShown)

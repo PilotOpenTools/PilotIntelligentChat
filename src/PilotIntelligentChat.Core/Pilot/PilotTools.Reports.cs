@@ -211,7 +211,7 @@ namespace PilotIntelligentChat.Core.Pilot
             else
             {
                 var id = GuidArg(args, "id");
-                var files = await _gateway.GetFilesTableAsync(new[] { id }, ct).ConfigureAwait(false);
+                var files = await _gateway.GetFilesTableAsync(new[] { id }, false, ct).ConfigureAwait(false);
                 int Column(string name) => Array.IndexOf(files.Columns, name);
                 var nameColumn = Column("name");
                 var fileColumn = Column("fileId");

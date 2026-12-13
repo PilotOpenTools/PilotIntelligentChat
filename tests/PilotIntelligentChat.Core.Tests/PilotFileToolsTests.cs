@@ -176,6 +176,57 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Get_files_lists_source_files_of_a_document_with_their_own_object_id()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "Раздел АР", "План.pdf", Utf8("a"));
+            var child = Guid.NewGuid();
+            gateway.AddFile(child, "Раздел АР (исходный файл)", "План.dwg", Utf8("source")).ParentId = _objectA;
+            var store = new DataSetStore();
+
+            var json = await Call(tools, "get_files", new JObject { ["id"] = _objectA.ToString() }, store);
+
+            Assert.Equal(new[] { true }, gateway.IncludeSourceCalls.ToArray());
+            var rows = store.Get((string)json["set"]).Rows;
+            Assert.Equal(2, rows.Count);
+            var own = Assert.Single(rows, r => Cells.Text(r[3]) == "План.pdf");
+            Assert.Equal("file", Cells.Text(own[7]));
+            var source = Assert.Single(rows, r => Cells.Text(r[3]) == "План.dwg");
+            Assert.Equal("source", Cells.Text(source[7]));
+            Assert.Equal(child.ToString(), Cells.Text(source[0]));
+            Assert.Equal(_objectA.ToString(), Cells.Text(source[8]));
+        }
+
+        [Fact]
+        public async Task Doc_text_reads_a_source_file_through_its_own_object()
+        {
+            var (tools, gateway, _) = Create();
+            var child = Guid.NewGuid();
+            gateway.AddFile(child, "Записка (исходный файл)", "записка.txt", Utf8("текст исходника")).ParentId = _objectA;
+
+            var json = await Call(tools, "doc_text", new JObject { ["id"] = _objectA.ToString() });
+
+            Assert.Contains("текст исходника", json.ToString());
+            Assert.Equal(new[] { true }, gateway.IncludeSourceCalls.ToArray());
+        }
+
+        [Fact]
+        public async Task Duplicates_and_delete_by_mask_leave_source_files_alone()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "A", "один.txt", Utf8("same"));
+            gateway.AddFile(Guid.NewGuid(), "A (исходный файл)", "копия.txt", Utf8("same")).ParentId = _objectA;
+
+            var json = await Call(tools, "find_duplicates", new JObject { ["id"] = _objectA.ToString() });
+            await Call(tools, "delete_files", new JObject { ["ids"] = new JArray(_objectA.ToString()), ["name"] = "*" });
+
+            Assert.Contains("Групп дублей: 0", json.ToString());
+            Assert.Equal(new[] { false, false }, gateway.IncludeSourceCalls.ToArray());
+            Assert.Single(gateway.LastDeleteFiles.Items);
+            Assert.Equal(_objectA, gateway.LastDeleteFiles.Items[0].ObjectId);
+        }
+
+        [Fact]
         public async Task Find_duplicates_groups_equal_content_and_marks_extra_copies()
         {
             var (tools, gateway, _) = Create();
@@ -444,6 +495,22 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal(5, gateway.LastUpload.Items[0].Size);
             Assert.Equal("б.txt", gateway.LastUpload.Items[1].FileName);
             Assert.All(gateway.LastUpload.Items, i => Assert.Equal(_objectA, i.ObjectId));
+        }
+
+        [Fact]
+        public async Task Upload_as_source_asks_for_source_files_and_defaults_to_the_object_itself()
+        {
+            var (tools, gateway, _) = Create();
+            File.WriteAllText(Path.Combine(_folder, "ч.dwg"), "12");
+
+            await Call(tools, "upload_files", new JObject { ["id"] = _objectA.ToString(), ["files"] = new JArray(Path.Combine(_folder, "ч.dwg")), ["as"] = "source" });
+            Assert.True(gateway.LastUpload.AsSource);
+
+            await Call(tools, "upload_files", new JObject { ["id"] = _objectA.ToString(), ["files"] = new JArray(Path.Combine(_folder, "ч.dwg")) });
+            Assert.False(gateway.LastUpload.AsSource);
+
+            var wrong = await Fail(tools, "upload_files", new JObject { ["id"] = _objectA.ToString(), ["files"] = new JArray(Path.Combine(_folder, "ч.dwg")), ["as"] = "main" });
+            Assert.Contains("file или source", wrong);
         }
 
         [Fact]
