@@ -1,0 +1,28 @@
+- name: Главная
+  href: index.md
+- name: Пользователю
+  items:
+    - name: Как пользоваться
+      href: usage.md
+    - name: Инструменты Pilot
+      href: tools.md
+    - name: Безопасность
+      href: security.md
+- name: Разработчику
+  items:
+    - name: Подключение своих инструментов
+      href: extensibility.md
+    - name: Устройство модуля
+      href: architecture.md
+    - name: Тестирование
+      href: testing.md
+    - name: Выпуск версии
+      href: ../RELEASING.md
+    - name: Итоги спайков
+      href: spike/report.md
+- name: Журнал изменений
+  href: ../CHANGELOG.md
+- name: Общий чат
+  href: https://mahach666.github.io/NetIntelligentChat/
+- name: GitHub
+  href: https://github.com/PilotOpenTools/PilotIntelligentChat

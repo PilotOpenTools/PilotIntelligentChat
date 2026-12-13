@@ -3,6 +3,7 @@
 # PilotIntelligentChat
 
 [![CI](https://github.com/PilotOpenTools/PilotIntelligentChat/actions/workflows/ci.yml/badge.svg)](https://github.com/PilotOpenTools/PilotIntelligentChat/actions/workflows/ci.yml)
+[![Docs](https://github.com/PilotOpenTools/PilotIntelligentChat/actions/workflows/docs.yml/badge.svg)](https://pilotopentools.github.io/PilotIntelligentChat/)
 
 Чат с ИИ-агентом внутри клиента Pilot-ICE. Агент видит контекст Pilot (текущего пользователя, выбранные объекты, дерево документов, типы и атрибуты) через инструменты, которые модуль отдаёт ему напрямую из клиента. Отдельного входа в Pilot не нужно: агент работает от имени того, кто уже вошёл в клиент.
 
@@ -52,6 +53,8 @@ dotnet test tests/PilotIntelligentChat.Core.Tests -c Release
 Debug-сборка на Windows сама копирует модуль в папку `Development` установленного клиента. Подробности в [docs/architecture.md](docs/architecture.md).
 
 ## Документация
+
+Те же страницы опубликованы сайтом с поиском: <https://pilotopentools.github.io/PilotIntelligentChat/>. Документация общего чата (библиотека, подключение к своему приложению): <https://mahach666.github.io/NetIntelligentChat/>.
 
 | Файл | О чём |
 |---|---|
