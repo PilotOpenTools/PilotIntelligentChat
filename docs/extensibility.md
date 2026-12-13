@@ -7,6 +7,12 @@
 | **Модуль Pilot с источником инструментов** (`IChatToolSource`) | Код пишет доверенная команда, нужен доступ к SDK Pilot из вашего модуля (`IObjectsRepository`, ваши сервисы, уже загруженные данные). Работает внутри клиента, без портов и внешних программ |
 | **Сервер MCP** (настройки чата, вкладка «Расширения») | Внутренний сервис или программа на любом языке (RAG, Jira, 1С, скрипт), либо код, которому нельзя доверять как плагину |
 
+## База знаний (EzRag)
+
+Базу знаний подключают как сервер MCP одной кнопкой: «Настройки → Расширения → Добавить базу знаний…». В окне адрес сервера (`localhost:8765`, `/mcp` дописывается сам) и ключ доступа со страницы EzRag (вкладка «Подключение»); «Проверить» показывает, видит ли чат сервер и принял ли он ключ. Запись называется `ezrag`, инструменты `ezrag_search`, `ezrag_read_file`, `ezrag_list_files`, `ezrag_get_image`: они только читают, поэтому идут без карточек. Страница или чертёж из `ezrag_get_image` уходят модели как изображение, а заметки самого EzRag о том, как им пользоваться, попадают в подсказку.
+
+Класть в базу файлы Pilot чат сам пока не умеет: для этого подключите рядом [PilotMCP](https://github.com/PilotOpenTools/PilotMCP) с переменными `EZRAG_URL` и `EZRAG_KEY` (инструменты `KnowledgeBaseIndexObject`, `KnowledgeBaseStatus`, `KnowledgeBaseRemoveObject`), а искать по базе чат будет через `ezrag_*`.
+
 ## Почему нет общей сборки
 
 Первая версия контракта была общей сборкой (как у Pilot.ClientSdk): модули ссылались на типы из `PilotIntelligentChat.ext2`. Живая проверка на клиенте 26.20 показала, что так нельзя. Клиент грузит `*.ext2.dll` из **любой** подпапки каталога `Development` по порядку имён папок. Модуль, чья папка стоит раньше `PilotIntelligentChat`, не загрузился: при разборе типов клиент не нашёл сборку чата (`ReflectionTypeLoadException`, `FileNotFoundException`). Обход через подписку на загрузку сборки не помогает, ошибка случается раньше.
@@ -18,7 +24,7 @@
 1. **Контракт.** Подключите пакет с исходниками:
 
    ```xml
-   <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.3.3" />
+   <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.3.4" />
    ```
 
    Пакет лежит на [nuget.org](https://www.nuget.org/packages/PilotIntelligentChat.Contracts); тот же `.nupkg` приложен к каждому [релизу](https://github.com/PilotOpenTools/PilotIntelligentChat/releases). Собрать самому: `dotnet pack src/PilotIntelligentChat.Contracts -c Release` и положить результат в локальный источник NuGet. В пакете нет сборок: пять файлов `.cs` с типами `IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest` попадают в ваш проект как `Compile`. Зависимость от Newtonsoft.Json в пакете помечена как «без runtime»: библиотеку в ваш zip класть не нужно, её уже загрузил клиент.
