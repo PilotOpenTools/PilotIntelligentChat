@@ -94,8 +94,8 @@ namespace PilotIntelligentChat.Core.Pilot
             }
             catch (ToolFailure ex)
             {
-                LogToolError(name, "tool-failure", ex.Message);
-                return McpToolResult.Error(ex.Message);
+                LogToolError(name, ex.Declined ? "declined" : "tool-failure", ex.Message);
+                return ex.Declined ? McpToolResult.Refused(ex.Message) : McpToolResult.Error(ex.Message);
             }
             catch (Exception ex) when (!(ex is OperationCanceledException) && LogToolError(name, ex.GetType().Name, ex.Message))
             {

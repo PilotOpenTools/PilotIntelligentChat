@@ -54,8 +54,12 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 return _blocks = XpsText.Blocks(_xpsPages);
             }
 
-            public List<XpsTextBlock> Find(string phrase) =>
-                IsPdf ? XpsText.Find(Blocks(), phrase, PilotIntelligentChat.Pdf.PdfTextReader.ColumnGapEm) : XpsText.Find(Blocks(), phrase);
+            /// <param name="context">Если задана, ищется она, а выделяется только <paramref name="phrase"/> внутри неё.</param>
+            public List<XpsTextBlock> Find(string phrase, string context = null)
+            {
+                var gap = IsPdf ? PilotIntelligentChat.Pdf.PdfTextReader.ColumnGapEm : 0;
+                return string.IsNullOrWhiteSpace(context) ? XpsText.Find(Blocks(), phrase, gap) : XpsText.FindWithin(Blocks(), context, phrase, gap);
+            }
         }
 
         private static readonly string[] XpsExtensions = { ".xps", ".oxps" };
@@ -387,11 +391,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public int FolderTypeId;
         }
 
-        private static List<XpsTextBlock> FindOnPages(PageFile file, string phrase)
+        private static List<XpsTextBlock> FindOnPages(PageFile file, string phrase, string context = null)
         {
             try
             {
-                return file.Find(phrase);
+                return file.Find(phrase, context);
             }
             catch (InvalidDataException ex)
             {
@@ -414,7 +418,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
             if (file.Blocks().Count == 0)
                 return "в «" + file.File.Name + "» нет текстового слоя" + (file.IsPdf ? " (скан, фото или чертёж" + (file.Sizes.Any(p => p.Rotated) ? ", либо страницы повёрнуты" : "") + ")" : "") +
                        ": фразу не найти, обводи нужное фигурами shapes по картинке get_page_image";
-            return "текст «" + Short(item.Find, 40) + "» не найден" + where + " в «" + file.File.Name + "»: ищи точно как написано в документе (doc_text), по одной строке и без переноса";
+            var searched = string.IsNullOrWhiteSpace(item.Context) ? item.Find : item.Context;
+            return "текст «" + Short(searched, 40) + "» не найден" + where + " в «" + file.File.Name + "»: ищи точно как написано в документе (doc_text), по одной строке и без переноса";
         }
 
         public async Task<WritePlan> PlanAddRemarksAsync(RemarkRequest request, CancellationToken cancellation)
@@ -508,7 +513,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         RequireNotRotated(pageFile, item);
                         if (!string.IsNullOrWhiteSpace(item.Find))
                         {
-                            var hits = FindOnPages(pageFile, item.Find).Where(b => item.Page <= 0 || b.Page == item.Page).ToList();
+                            var hits = FindOnPages(pageFile, item.Find, item.Context).Where(b => item.Page <= 0 || b.Page == item.Page).ToList();
                             if (hits.Count == 0)
                                 throw new PilotToolException(NotFoundMessage(pageFile, item), "find-not-found");
                             if (item.Occurrence >= hits.Count)

@@ -286,6 +286,47 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Add_remarks_passes_context_from_items_and_from_a_set_column()
+        {
+            var (tools, gateway, _) = Create();
+            await Call(tools, "add_remarks", new JObject { ["items"] = new JArray(new JObject { ["id"] = _document.ToString(), ["find"] = "пажаром", ["context"] = "спаленная пажаром" }) });
+
+            var item = Assert.Single(gateway.LastRemarks.Items);
+            Assert.Equal("пажаром", item.Find);
+            Assert.Equal("спаленная пажаром", item.Context);
+
+            var store = new DataSetStore();
+            var set = store.Add(new[] { "id", "find", "context" }, new System.Collections.Generic.List<object[]> { new object[] { _document.ToString(), "пажаром", "Москва, спаленная пажаром" } }, "с контекстом", out _);
+            await Call(tools, "add_remarks", new JObject { ["set"] = set.Id }, store);
+
+            Assert.Equal("Москва, спаленная пажаром", Assert.Single(gateway.LastRemarks.Items).Context);
+        }
+
+        [Fact]
+        public async Task Add_remarks_refuses_a_context_that_does_not_contain_find()
+        {
+            var (tools, gateway, confirm) = Create();
+
+            var result = await Run(tools, "add_remarks", new JObject { ["items"] = new JArray(new JObject { ["id"] = _document.ToString(), ["find"] = "пажаром", ["context"] = "совсем другая фраза" }) });
+
+            Assert.True(result.IsError);
+            Assert.Contains("context должна содержать find", result.Text);
+            Assert.Empty(confirm.Requests);
+            Assert.Null(gateway.LastRemarks);
+        }
+
+        [Fact]
+        public void Add_remarks_asks_for_the_wrong_word_only_and_offers_context()
+        {
+            var (tools, _, _) = Create();
+
+            var add = tools.ListTools().Single(t => t.Name == "add_remarks");
+
+            Assert.Contains("не предложение", add.InputSchema["properties"]["items"]["items"]["properties"]["find"]["description"].ToString());
+            Assert.NotNull(add.InputSchema["properties"]["items"]["items"]["properties"]["context"]);
+        }
+
+        [Fact]
         public void Add_remarks_says_it_draws_on_pdf_and_xps_and_nothing_else()
         {
             var (tools, _, _) = Create();

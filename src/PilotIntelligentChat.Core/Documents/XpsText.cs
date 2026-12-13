@@ -142,7 +142,20 @@ namespace PilotIntelligentChat.Core.Documents
         {
             if (string.IsNullOrEmpty(phrase))
                 throw new ArgumentException("Фраза для поиска пуста.", nameof(phrase));
-            return FindInLines(blocks, phrase, columnGapEm);
+            return FindInLines(blocks, phrase, columnGapEm, null);
+        }
+
+        /// <summary>
+        /// Ищет <paramref name="context"/> (фразу из одной строки), а границы выделения даёт только <paramref name="focus"/>, первое вхождение которого внутри context.
+        /// Так одно и то же слово, стоящее в странице несколько раз, находится в нужном месте, а выделяется само слово, а не фраза вокруг него.
+        /// </summary>
+        public static List<XpsTextBlock> FindWithin(IList<XpsTextBlock> blocks, string context, string focus, double columnGapEm)
+        {
+            if (string.IsNullOrEmpty(context) || string.IsNullOrEmpty(focus))
+                throw new ArgumentException("Фраза для поиска пуста.", nameof(focus));
+            if (context.IndexOf(focus, StringComparison.OrdinalIgnoreCase) < 0)
+                throw new ArgumentException("Искомая фраза должна входить в контекст.", nameof(focus));
+            return FindInLines(blocks, context, columnGapEm, focus);
         }
 
         private static double OffsetIn(XpsTextBlock block, int count)
@@ -152,8 +165,10 @@ namespace PilotIntelligentChat.Core.Documents
             return count * block.Width / Math.Max(block.Text.Length, 1);
         }
 
-        private static List<XpsTextBlock> FindInLines(IList<XpsTextBlock> blocks, string phrase, double columnGapEm)
+        private static List<XpsTextBlock> FindInLines(IList<XpsTextBlock> blocks, string phrase, double columnGapEm, string focus)
         {
+            var inside = focus == null ? 0 : phrase.IndexOf(focus, StringComparison.OrdinalIgnoreCase);
+            var length = focus == null ? phrase.Length : focus.Length;
             var found = new List<XpsTextBlock>();
             foreach (var line in Lines(blocks).SelectMany(l => Columns(l, columnGapEm)))
             {
@@ -173,19 +188,20 @@ namespace PilotIntelligentChat.Core.Documents
                     var index = lineText.IndexOf(phrase, start, StringComparison.OrdinalIgnoreCase);
                     if (index < 0)
                         break;
-                    var end = index + phrase.Length;
-                    start = end;
-                    var first = BlockAt(starts, index);
-                    if (index >= starts[first] + line[first].Text.Length)
+                    start = index + phrase.Length;
+                    var from = index + inside;     // выделяется focus (если он задан), а не вся найденная фраза
+                    var end = from + length;
+                    var first = BlockAt(starts, from);
+                    if (from >= starts[first] + line[first].Text.Length)
                         first++; // совпадение начинается с добавленного пробела между кусками
                     var last = BlockAt(starts, end - 1);
                     if (end - 1 >= starts[last] + line[last].Text.Length)
                         last--; // и заканчивается им
                     if (first >= line.Count || last < first)
                         continue;
-                    var x0 = line[first].X + OffsetIn(line[first], Math.Max(0, index - starts[first]));
+                    var x0 = line[first].X + OffsetIn(line[first], Math.Max(0, from - starts[first]));
                     var x1 = line[last].X + OffsetIn(line[last], Math.Min(line[last].Text.Length, end - starts[last]));
-                    found.Add(new XpsTextBlock { Text = lineText.Substring(index, phrase.Length), X = x0, Y = line[first].Y, Width = x1 - x0, FontSize = line[first].FontSize, Page = line[first].Page });
+                    found.Add(new XpsTextBlock { Text = lineText.Substring(from, length), X = x0, Y = line[first].Y, Width = x1 - x0, FontSize = line[first].FontSize, Page = line[first].Page });
                 }
             }
             return found;
