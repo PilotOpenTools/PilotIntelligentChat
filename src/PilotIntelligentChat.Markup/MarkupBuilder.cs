@@ -47,6 +47,65 @@ namespace PilotIntelligentChat.Markup
 
         public const string ColorNames = "red, green, blue, yellow, orange, purple, pink, black, white, gray, cyan, magenta, #RRGGBB";
 
+        /// <summary>Доли страницы вне этого предела считаются ошибкой модели (она передала пиксели вместо долей).</summary>
+        private const double FractionLimit = 1.1;
+
+        /// <summary>
+        /// Фигура с unit=fraction (x, y, width, height и points в долях страницы от 0 до 1, начало слева сверху) → та же фигура в пикселях
+        /// картинки при <paramref name="scale"/>. Для unit=px возвращает фигуру как есть. Доли не зависят от того, во что провайдер ужал картинку.
+        /// </summary>
+        public static RemarkShape ToPixels(RemarkShape s, double scale, double pageWidthDip, double pageHeightDip)
+        {
+            var unit = (s.Unit ?? "px").Trim().ToLowerInvariant();
+            if (unit.Length == 0 || unit == "px")
+                return s;
+            if (unit != "fraction")
+                throw new ArgumentException("Неизвестный unit: " + s.Unit + ". Можно: px (пиксели картинки), fraction (доли страницы 0-1).");
+
+            var kx = pageWidthDip * scale;
+            var ky = pageHeightDip * scale;
+            double Part(string name, double value)
+            {
+                if (double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) > FractionLimit)
+                    throw new ArgumentException("При unit=fraction поле " + name + " должно быть долей страницы от 0 до 1, получено " + value.ToString(CultureInfo.InvariantCulture) + ".");
+                return value;
+            }
+
+            var points = s.Points ?? "";
+            if (points.Length > 0)
+            {
+                points = string.Join(";", points.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(p =>
+                {
+                    var xy = p.Trim().Split(',');
+                    if (xy.Length != 2
+                        || !double.TryParse(xy[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x)
+                        || !double.TryParse(xy[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var y))
+                        throw new ArgumentException("Точка «" + p + "» не разобрана: нужно «x,y».");
+                    return (Part("points", x) * kx).ToString("R", CultureInfo.InvariantCulture) + "," + (Part("points", y) * ky).ToString("R", CultureInfo.InvariantCulture);
+                }));
+            }
+
+            // Ширина и высота есть только у фигур с размером; у ломаных, многоугольников, чернил и точки они не используются.
+            var shape = (s.Shape ?? "").Trim().ToLowerInvariant();
+            var sized = shape == "rectangle" || shape == "rect" || shape == "ellipse" || shape == "circle" || shape == "triangle" || shape == "arrow" || shape == "line";
+            return new RemarkShape
+            {
+                Shape = s.Shape,
+                Unit = "px",
+                X = Part("x", s.X) * kx,
+                Y = Part("y", s.Y) * ky,
+                Width = sized ? Part("width", s.Width) * kx : s.Width,
+                Height = sized ? Part("height", s.Height) * ky : s.Height,
+                Page = s.Page,
+                Color = s.Color,
+                StrokeWidth = s.StrokeWidth,
+                Points = points,
+                Cloud = s.Cloud,
+                StartEnding = s.StartEnding,
+                EndEnding = s.EndEnding,
+            };
+        }
+
         /// <summary>Фигура в пикселях картинки (<paramref name="scale"/> пикселей на DIP) → Markup. Ошибки данных: <see cref="ArgumentException"/>.</summary>
         public static Ascon.Pilot.DataClasses.Markups.Markup Build(int id, RemarkShape s, double scale, double pageHeightDip)
         {

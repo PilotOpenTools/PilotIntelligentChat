@@ -25,7 +25,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private const string RemarksFolderType = "doc_remarksFolder";
         private const string DefaultRemarkType = "doc_issue";
         private const long MaxPageFileBytes = 120L * 1024 * 1024;
-        private const double MaxImageSide = 2400;
+        private const double MaxImageSide = PilotTools.MaxPageImageSide;
         private const int GeometryDocuments = 30;
 
         // ---- файл документа для страниц и замечаний (XPS или PDF) ----
@@ -360,6 +360,25 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public long Ticks;
             public string Comment;
             public string Label;
+
+            /// <summary>Такое же замечание уже есть у документа (или повторено в этом же вызове): не создаётся.</summary>
+            public bool Duplicate;
+        }
+
+        /// <summary>Замечания папки текущей версии: байты markups и текст, для поиска повторов.</summary>
+        private async Task<List<KeyValuePair<byte[], string>>> ReadExistingRemarksAsync(IDataObject folder)
+        {
+            var childIds = await OnUi(() => folder.Children.ToList()).ConfigureAwait(false);
+            if (childIds.Count == 0)
+                return new List<KeyValuePair<byte[], string>>();
+            var children = await LoadManyAsync(childIds).ConfigureAwait(false);
+            return await OnUi(() => children.Values
+                .Where(c => c.State == DataState.Loaded && !InBin(c) && !Gone(c))
+                .Select(c => new KeyValuePair<byte[], string>(
+                    c.Attributes.TryGetValue("markups", out var raw) ? raw as byte[] : null,
+                    c.Attributes.TryGetValue("text", out var text) ? text as string : null))
+                .Where(p => p.Key != null && p.Key.Length > 0)
+                .ToList()).ConfigureAwait(false);
         }
 
         private sealed class RemarkPlan
@@ -463,6 +482,12 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 // Файл страниц (XPS, иначе PDF; или тот, что назван в file) скачивается один раз на документ и имя.
                 var pageFiles = new Dictionary<string, PageFile>(StringComparer.OrdinalIgnoreCase);
                 var firstOfDocument = true;
+
+                // Отпечатки замечаний, которые у документа уже есть (в папке текущей версии), и тех, что добавятся этим вызовом.
+                var existing = isNewFolder || !folders.TryGetValue(folderId, out var currentFolder)
+                    ? new List<KeyValuePair<byte[], string>>()
+                    : await ReadExistingRemarksAsync(currentFolder).ConfigureAwait(false);
+                HashSet<string> known = null;
                 foreach (var item in group)
                 {
                     var label = Quote(Short(name, 30));
@@ -496,25 +521,45 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         {
                             if (shape.Page < 1 || shape.Page > sizes.Count)
                                 throw new PilotToolException("страницы " + shape.Page + " нет: в документе " + sizes.Count);
-                            markups.Add(MarkupBuilder.Build(markups.Count + 1, shape, request.Scale, sizes[shape.Page - 1].Height));
+                            var pageSize = sizes[shape.Page - 1];
+                            markups.Add(MarkupBuilder.Build(markups.Count + 1, MarkupBuilder.ToPixels(shape, request.Scale, pageSize.Width, pageSize.Height), request.Scale, pageSize.Height));
                             parts.Add(shape.Shape + " стр. " + shape.Page);
                         }
 
                         var ticks = versionUtc.Ticks;
+                        var packed = MarkupCodec.Pack(ticks, markups);
+                        Func<int, double?> heightOf = p => p >= 1 && p <= sizes.Count ? sizes[p - 1].Height : (double?)null;
+                        if (known == null)
+                        {
+                            known = new HashSet<string>();
+                            foreach (var old in existing)
+                            {
+                                try
+                                {
+                                    known.Add(MarkupCodec.Signature(old.Key, ticks, heightOf, old.Value));
+                                }
+                                catch (Exception ex) when (!(ex is OperationCanceledException))
+                                {
+                                    // Замечание в другом или нечитаемом формате: с ним сравнивать нечего.
+                                }
+                            }
+                        }
+                        var duplicate = !known.Add(MarkupCodec.Signature(packed, ticks, heightOf, item.Comment));
                         plan.Items.Add(new RemarkEntry
                         {
+                            Duplicate = duplicate,
                             RemarkId = Guid.NewGuid(),
                             DocumentId = document.Id,
                             FolderId = folderId,
-                            NewFolder = isNewFolder && firstOfDocument,
+                            NewFolder = isNewFolder && firstOfDocument && !duplicate,
                             FolderVersion = snapshot.Value,
                             TypeId = type.Id,
-                            Markups = MarkupCodec.Pack(ticks, markups),
+                            Markups = packed,
                             Ticks = ticks,
                             Comment = item.Comment,
                             Label = label + ": " + string.Join(", ", parts) + (string.IsNullOrWhiteSpace(item.Comment) ? "" : " — " + Short(item.Comment, 50)),
                         });
-                        firstOfDocument = false;
+                        firstOfDocument = firstOfDocument && duplicate;
                     }
                     catch (Exception ex) when (ex is PilotToolException || ex is ArgumentException || ex is InvalidDataException)
                     {
@@ -524,11 +569,21 @@ namespace PilotIntelligentChat.Plugin.Pilot
             }
             RaiseProblems(problems, request.Items.Count);
 
-            var lines = new List<string> { "Замечаний: " + plan.Items.Count + " в документах: " + plan.Items.Select(i => i.DocumentId).Distinct().Count() };
-            lines.AddRange(plan.Items.Take(6).Select(i => i.Label));
-            if (plan.Items.Count > 6)
-                lines.Add("…и ещё " + (plan.Items.Count - 6));
-            return new WritePlan { Title = Loc.F("Draw remarks: {0}", plan.Items.Count), Lines = lines.ToArray(), State = plan };
+            var fresh = plan.Items.Where(i => !i.Duplicate).ToList();
+            var repeats = plan.Items.Count - fresh.Count;
+            var lines = new List<string> { "Замечаний: " + fresh.Count + " в документах: " + fresh.Select(i => i.DocumentId).Distinct().Count() };
+            lines.AddRange(fresh.Take(6).Select(i => i.Label));
+            if (fresh.Count > 6)
+                lines.Add("…и ещё " + (fresh.Count - 6));
+            if (repeats > 0)
+                lines.Add("Уже есть, не добавляются повторно: " + repeats);
+            return new WritePlan
+            {
+                Title = Loc.F("Draw remarks: {0}", fresh.Count),
+                Lines = lines.ToArray(),
+                State = plan,
+                NothingToDo = fresh.Count == 0 ? "Такие замечания уже есть у документа (" + repeats + "): ничего не добавлено." : null,
+            };
         }
 
         private async Task<WriteOutcome> ApplyAddRemarksAsync(RemarkPlan plan)
@@ -536,7 +591,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var timer = Stopwatch.StartNew();
             var results = new Dictionary<Guid, ChunkResult>();
             var stopped = false;
-            foreach (var chunk in Chunks(plan.Items, 20))
+            foreach (var repeat in plan.Items.Where(i => i.Duplicate))
+                results[repeat.RemarkId] = new ChunkResult { Result = "exists", Message = "такое замечание уже есть: не добавлено" };
+            foreach (var chunk in Chunks(plan.Items.Where(i => !i.Duplicate).ToList(), 20))
             {
                 if (stopped)
                 {

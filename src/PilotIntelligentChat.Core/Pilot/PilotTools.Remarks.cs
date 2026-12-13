@@ -16,6 +16,9 @@ namespace PilotIntelligentChat.Core.Pilot
         public const double DefaultPageScale = 1.5;
         public const double MinPageScale = 0.5;
         public const double MaxPageScale = 4;
+
+        /// <summary>Длинная сторона картинки страницы в пикселях. Провайдеры моделей ужимают картинки больше примерно 1568 px, и тогда координаты модели не совпадают с пикселями.</summary>
+        public const double MaxPageImageSide = 1568;
         private const int MaxRemarkDocuments = 200;
 
         private IEnumerable<ToolEntry> RemarksEntries()
@@ -45,6 +48,7 @@ namespace PilotIntelligentChat.Core.Pilot
             var shape = new JObject
             {
                 ["shape"] = Str("rectangle, ellipse (x,y центр), triangle, arrow (x,y остриё, хвост +width,+height), line, polyline, polygon, ink, point"),
+                ["unit"] = Str("px (по умолчанию) или fraction: доли страницы 0-1"),
                 ["x"] = new JObject { ["type"] = "number" },
                 ["y"] = new JObject { ["type"] = "number" },
                 ["width"] = new JObject { ["type"] = "number" },
@@ -66,12 +70,12 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["occurrence"] = Num("Какое вхождение, с 0"),
                 ["style"] = Str("highlight (по умолчанию), underline, strikeout"),
                 ["color"] = Str(RemarkColors),
-                ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры замечания, пиксели картинки get_page_image" },
+                ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры: пиксели get_page_image или доли (unit)" },
                 ["type"] = Str("Тип замечания, по умолчанию doc_issue"),
                 ["file"] = Str("Файл, как у get_page_image"),
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find слово в слово как в doc_text и comment. К картинке (фото, план, чертёж): shapes в пикселях get_page_image с теми же page и scale. Только PDF и XPS. Пачкой: set с колонками id, comment, find, page, style, color.",
+                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find слово в слово как в doc_text и comment. К картинке (фото, план, чертёж): shapes в пикселях get_page_image с теми же page и scale. Пачкой: set с колонками id, comment, find, page, style, color.",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
@@ -163,13 +167,16 @@ namespace PilotIntelligentChat.Core.Pilot
             {
                 foreach (var shape in shapes.OfType<JObject>())
                 {
+                    // Размер по умолчанию: 100×60 пикселей или 0.1×0.05 страницы.
+                    var fractions = string.Equals((Optional(shape, "unit") ?? "").Trim(), "fraction", StringComparison.OrdinalIgnoreCase);
                     item.Shapes.Add(new RemarkShape
                     {
                         Shape = Optional(shape, "shape"),
                         X = Double(shape, "x", 0),
                         Y = Double(shape, "y", 0),
-                        Width = Double(shape, "width", 100),
-                        Height = Double(shape, "height", 60),
+                        Unit = Optional(shape, "unit") ?? "px",
+                        Width = Double(shape, "width", fractions ? 0.1 : 100),
+                        Height = Double(shape, "height", fractions ? 0.05 : 60),
                         Page = Int(shape, "page", 1),
                         Color = Optional(shape, "color") ?? "red",
                         StrokeWidth = Double(shape, "strokeWidth", 2),
@@ -207,8 +214,9 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             if (image.Kind == "pdf")
                 answer["kind"] = "pdf";
+            answer["note"] = (string)answer["note"] + " Или в долях страницы: unit=fraction, x, y, width, height от 0 до 1 (не зависят от размера картинки у модели).";
             if (image.Scale < scale * 0.97)
-                answer["note"] = "Масштаб уменьшен с " + scale.ToString(CultureInfo.InvariantCulture) + " до " + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + ": картинка не больше 2400 px по длинной стороне. " + (string)answer["note"];
+                answer["note"] = "Масштаб уменьшен с " + scale.ToString(CultureInfo.InvariantCulture) + " до " + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + ": картинка не больше " + MaxPageImageSide.ToString(CultureInfo.InvariantCulture) + " px по длинной стороне. " + (string)answer["note"];
             return McpToolResult.OkWithImages(answer.ToString(Newtonsoft.Json.Formatting.None), new[] { new ToolImage("image/png", image.Png, caption) });
         }
 

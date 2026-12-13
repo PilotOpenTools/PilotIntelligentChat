@@ -316,6 +316,9 @@ namespace PilotIntelligentChat.Core.Pilot
         /// <summary>Строки карточки: что именно изменится.</summary>
         public string[] Lines { get; set; }
 
+        /// <summary>Если задано, делать нечего (всё уже так, как просили): карточка не показывается, модель получает это сообщение.</summary>
+        public string NothingToDo { get; set; }
+
         /// <summary>Данные шлюза для исполнения (типизированное значение и т.п.). Ядро их не разбирает.</summary>
         public object State { get; set; }
     }
@@ -424,6 +427,12 @@ namespace PilotIntelligentChat.Core.Pilot
     {
         /// <summary>rectangle, ellipse, triangle, arrow, line, polyline, polygon, ink, point.</summary>
         public string Shape { get; set; }
+
+        /// <summary>
+        /// Единицы x, y, width, height и points: «px» (по умолчанию) пиксели картинки get_page_image, «fraction» доли страницы от 0 до 1 от левого верха.
+        /// Доли не зависят от того, во что провайдер ужал картинку модели.
+        /// </summary>
+        public string Unit { get; set; } = "px";
 
         public double X { get; set; }
         public double Y { get; set; }

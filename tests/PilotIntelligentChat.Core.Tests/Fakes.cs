@@ -439,11 +439,14 @@ namespace PilotIntelligentChat.Core.Tests
             return Task.FromResult(table);
         }
 
+        /// <summary>Если задано, план замечаний «делать нечего» (все такие замечания уже есть).</summary>
+        public string RemarksNothingToDo { get; set; }
+
         public Task<WritePlan> PlanAddRemarksAsync(RemarkRequest request, CancellationToken c)
         {
             LastRemarks = request;
             Calls.Add("plan_remarks:" + request.Items.Count);
-            return Task.FromResult(new WritePlan { Title = "Замечания", Lines = new[] { "Замечаний: " + request.Items.Count }, State = request });
+            return Task.FromResult(new WritePlan { Title = "Замечания", Lines = new[] { "Замечаний: " + request.Items.Count }, State = request, NothingToDo = RemarksNothingToDo });
         }
 
         public SaveReportRequest LastSaveReport { get; private set; }
