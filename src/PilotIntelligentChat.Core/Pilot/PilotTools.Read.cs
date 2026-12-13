@@ -26,7 +26,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
             yield return ReadTool(g, "search_objects",
                 "Поиск объектов Pilot по словам, типу, папке, автору, состоянию, датам, значениям атрибутов и размеру файлов. Нужно хотя бы одно условие. " +
-                "Находит до 2000 объектов: в ответе первые строки и набор sN, дальше работай с ним (set_view, set_transform, set_export, get_objects).",
+                "До 2000 объектов: в ответе первые строки и набор sN, дальше работай с ним (set_view, set_transform, set_export, get_objects).",
                 SearchSchema(), SearchObjectsAsync);
 
             yield return ReadTool(g, "get_object",
@@ -239,7 +239,7 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             var ids = ObjectIds(args, 50);
             var table = await _gateway.GetHistoryAsync(ids, Clamp(Int(args, "max", 100), 1, 1000), ct).ConfigureAwait(false);
-            return TableResult(table, "История (" + ids.Length + " объектов)", 30);
+            return TableResult(table, "История (" + RuPlural.Count(ids.Length, "объект", "объекта", "объектов") + ")", 30);
         }
 
         private async Task<McpToolResult> GetObjectAsync(JObject args, CancellationToken ct)

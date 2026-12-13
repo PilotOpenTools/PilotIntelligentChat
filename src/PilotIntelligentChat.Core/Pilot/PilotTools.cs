@@ -149,6 +149,9 @@ namespace PilotIntelligentChat.Core.Pilot
             if (dryRun)
                 return McpToolResult.Ok(new { dryRun = true, title = prepared.Title, willShowUser = prepared.Lines, hint = "Ничего не изменено. Повтори вызов без dryRun, чтобы пользователь увидел карточку и подтвердил." });
 
+            if (prepared.NothingToDo != null)
+                return McpToolResult.Ok(new { applied = false, nothingToDo = true, message = prepared.NothingToDo });
+
             // В режиме «Без подтверждений» обычные изменения идут без карточки, а опасные (удаление, права, рассылки людям) подтверждаются всегда.
             var request = new ConfirmationRequest { Title = prepared.Title, Lines = prepared.Lines };
             var decision = AlwaysConfirmed.Contains(tool)

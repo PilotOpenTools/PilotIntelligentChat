@@ -50,7 +50,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         continue;
                     }
                     foreach (var file in o.Files)
-                        table.Rows.Add(new object[] { id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", file.Modified.ToString("s") });
+                        table.Rows.Add(new object[] { id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", PilotTime.Iso(file.Modified) });
                 }
                 table.Total = table.Rows.Count;
                 if (missing > 0)
@@ -246,7 +246,14 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var toSend = plan.Objects.SelectMany(o => o.Files).Where(f => !f.Skip).ToList();
                 var skipped = plan.Objects.SelectMany(o => o.Files).Count(f => f.Skip);
                 if (toSend.Count == 0)
-                    throw new PilotToolException("Все " + skipped + " файлов у этих объектов уже есть под тем же именем. Добавь addWhenExists=true, чтобы загрузить ещё раз.");
+                    // Это не ошибка: файлы уже на месте. Карточки нет, модель получает пояснение.
+                    return new WritePlan
+                    {
+                        Title = Loc.F("Upload files to Pilot: {0}", 0),
+                        Lines = new string[0],
+                        State = plan,
+                        NothingToDo = "Ничего не загружено: " + RuPlural.Count(skipped, "файл", "файла", "файлов") + " уже есть у объектов под тем же именем. addWhenExists=true загрузит ещё раз.",
+                    };
 
                 var lines = new List<string>
                 {

@@ -27,7 +27,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
             yield return ReadTool(g, "get_client_context",
                 "Что сейчас у пользователя в клиенте: выбранные объекты (isContext: выбрана сама папка), открытый в просмотрщике документ, выбранные задания и замечания, вкладки, вид клиента, тема. " +
-                "Данные из последнего события клиента (capturedAt): если выбор мог измениться, попроси кликнуть заново.",
+                "Данные последнего события клиента (capturedAt, UTC): если выбор мог измениться, попроси кликнуть заново. Пояс: client.utcOffset.",
                 Schema(new JObject { ["asSet"] = Flag("Выбранные объекты положить в набор sN для массовых инструментов") }),
                 GetClientContextAsync);
 
@@ -170,7 +170,7 @@ namespace PilotIntelligentChat.Core.Pilot
             }
 
             var done = await _gateway.ShowInClientAsync(request, ct).ConfigureAwait(false);
-            return McpToolResult.Ok(new { shown = true, done });
+            return McpToolResult.Ok(new { shown = true, done, hint = "Выделение в get_client_context после этого может остаться прежним: клиент не всегда сообщает чату о смене выбора программой." });
         }
 
         private async Task<McpToolResult> OpenDialogAsync(JObject args, CancellationToken ct)

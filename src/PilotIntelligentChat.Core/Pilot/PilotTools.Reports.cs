@@ -177,7 +177,8 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var nameColumn = Array.IndexOf(found.Columns, "name");
             var rows = found.Rows.Where(r => filter == null || (nameColumn >= 0 && Cells.Text(r[nameColumn]).IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)).Take(max).ToList();
-            var result = new PilotTable { Columns = found.Columns, Total = found.Total, Note = found.Note };
+            // Колонка с типами-источниками называется системным именем атрибута с GUID: для модели переименована.
+            var result = new PilotTable { Columns = found.Columns.Select(c => c == ReportSourceTypesAttribute ? "sourceTypes" : c).ToArray(), Total = found.Total, Note = found.Note };
             result.Rows.AddRange(rows);
             if (rows.Count == 0)
                 result.Note = (result.Note == null ? "" : result.Note + ". ") + "Отчётов" + (filter == null ? "" : " с «" + filter + "» в имени") + " не найдено. Образцы формата: find_reports samples=true";

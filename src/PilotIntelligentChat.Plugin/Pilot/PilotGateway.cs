@@ -34,6 +34,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private readonly SelectionState _selection;
         private readonly Action<string, object> _log;
         private readonly PilotServices _extra;
+        private readonly RecentIds _recentTasks = new RecentIds(TimeSpan.FromMinutes(30));
 
         public PilotGateway(IObjectsRepository repository, ISearchService search, IObjectModifier modifier, ITabServiceProvider tabs,
             Dispatcher ui, SelectionState selection, Action<string, object> log,
@@ -83,12 +84,19 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return new ChildrenOutcome { Total = parent.Children.Count, Items = items };
         }
 
+        private static bool IsSystemRoot(Guid id) =>
+            id == SystemObjectIds.RootObjectId || id == SystemObjectIds.TaskRootObjectId || id == SystemObjectIds.ReportRootObjectId
+            || id == SystemObjectIds.ExtensionRootObjectId || id == SystemObjectIds.TaskTemplateRootObjectId || id == SystemObjectIds.DocumentTemplateRootId;
+
         public async Task<ObjectBrief[]> GetPathAsync(Guid id, CancellationToken cancellation)
         {
             var chain = new List<ObjectBrief>();
             for (var level = 0; level < 40 && id != Guid.Empty; level++)
             {
                 var obj = await LoadOneAsync(id).ConfigureAwait(false);
+                // Служебные корни (скрытый корень, корни заданий и отчётов) без названия: «<Нет атрибутов для отображения>» в пути только мешает.
+                if (level > 0 && IsSystemRoot(obj.Id))
+                    break;
                 chain.Add(await OnUi(() => Brief(obj)).ConfigureAwait(false));
                 if (obj.ParentId == obj.Id)
                     break;
@@ -404,22 +412,33 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         // ---- представление ----
 
+        /// <summary>
+        /// Название объекта. У объектов без атрибутов для отображения (стадии процесса, служебные папки) клиент отдаёт заглушку вида
+        /// «&lt;Нет атрибутов для отображения&gt;» на языке клиента: вместо неё называем объект его типом.
+        /// </summary>
+        private static string NameOf(IDataObject o)
+        {
+            var name = o.DisplayName;
+            var placeholder = !string.IsNullOrEmpty(name) && name.Length > 2 && name[0] == '<' && name[name.Length - 1] == '>';
+            return placeholder && !string.IsNullOrEmpty(o.Type?.Title) ? o.Type.Title : name;
+        }
+
         private static ObjectBrief Brief(IDataObject o) =>
             o.State == DataState.NonExistent
                 ? new ObjectBrief { Id = o.Id, Missing = true }
-                : new ObjectBrief { Id = o.Id, Name = o.DisplayName, Type = o.Type?.Name, TypeTitle = o.Type?.Title };
+                : new ObjectBrief { Id = o.Id, Name = NameOf(o), Type = o.Type?.Name, TypeTitle = o.Type?.Title };
 
         private ObjectDetails Describe(IDataObject o) => new ObjectDetails
         {
             Id = o.Id,
-            Name = o.DisplayName,
+            Name = NameOf(o),
             Type = o.Type?.Name,
             TypeTitle = o.Type?.Title,
             ParentId = o.ParentId,
             Children = o.Children.Count,
-            Created = o.Created.ToString("s"),
+            Created = PilotTime.Iso(o.Created),
             Creator = o.Creator?.DisplayName,
-            Modified = o.ModifiedDate?.ToString("s"),
+            Modified = PilotTime.Iso(o.ModifiedDate),
             ModifiedBy = o.ModifiedBy?.DisplayName,
             State = o.ObjectStateInfo?.State.ToString(),
             LockedBy = o.ObjectStateInfo != null && (o.ObjectStateInfo.State == ObjectState.LockRequested || o.ObjectStateInfo.State == ObjectState.LockAccepted) ? PersonLabel(o.ObjectStateInfo.PersonId) : null,

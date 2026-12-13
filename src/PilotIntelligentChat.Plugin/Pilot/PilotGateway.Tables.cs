@@ -195,14 +195,14 @@ namespace PilotIntelligentChat.Plugin.Pilot
             switch (field)
             {
                 case "id": return o.Id.ToString();
-                case "name": return o.DisplayName;
+                case "name": return NameOf(o);
                 case "type": return o.Type?.Name;
                 case "typeTitle": return o.Type?.Title;
                 case "parentId": return o.ParentId == Guid.Empty ? null : o.ParentId.ToString();
                 case "path": return PathOf(o, ancestors);
-                case "created": return o.Created.ToString("s");
+                case "created": return PilotTime.Iso(o.Created);
                 case "creator": return o.Creator?.DisplayName;
-                case "modified": return o.ModifiedDate?.ToString("s");
+                case "modified": return PilotTime.Iso(o.ModifiedDate);
                 case "modifiedBy": return o.ModifiedBy?.DisplayName;
                 case "state": return StateOf(o, lookups);
                 case "children": return (long)o.Children.Count;
@@ -233,7 +233,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             {
                 if (!ancestors.TryGetValue(current.ParentId, out var parent) || parent.State != DataState.Loaded)
                     break;
-                if (parent.Id == SystemObjectIds.RootObjectId)
+                if (IsSystemRoot(parent.Id))
                     break;
                 names.Add(parent.DisplayName);
                 current = parent;
@@ -295,19 +295,20 @@ namespace PilotIntelligentChat.Plugin.Pilot
             // Поиск сначала отвечает из локального кэша, затем сервером: ждём ответ сервера, иначе берём последний локальный.
             var timeout = TimeSpan.FromSeconds(SearchTimeout.TotalSeconds * (query.Max > 300 ? 2 : 1));
             var outcome = await RunSearchAsync(builder, timeout).ConfigureAwait(false);
-            var chosen = outcome.Remote ?? outcome.Local;
-            if (chosen == null)
+            if (outcome.Empty)
                 throw new PilotToolException(outcome.Finished
                     ? "Поиск завершился без результата"
                     : "Pilot не ответил на поиск за " + (int)timeout.TotalSeconds + " с (нет ответа даже из локального кэша клиента). Объекты можно найти иначе: get_client_context (что выбрано у пользователя), get_children и get_path от корня.", "search-timeout");
 
-            var ids = chosen.Result.Take(query.Max).ToArray();
+            var ids = outcome.Merge(query.Max, out var mergedTotal, out var fromCache).ToArray();
             var notes = new List<string>();
-            if (chosen.Kind == SearchResultKind.Local)
+            if (outcome.Remote == null)
                 notes.Add("Ответил только локальный кэш клиента (сервер не ответил вовремя): результат может быть неполным");
+            else if (fromCache > 0)
+                notes.Add("К ответу сервера добавлено из локального кэша клиента: " + fromCache + " (только что созданные или изменённые объекты, которые индекс сервера ещё не показывает)");
             var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
             var table = await ToTableAsync(ids, loaded, projection, null, notes).ConfigureAwait(false);
-            table.Total = chosen.Total;
+            table.Total = mergedTotal;
             return table;
         }
 
@@ -316,6 +317,21 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public ISearchResult Remote;
             public ISearchResult Local;
             public bool Finished;
+
+            /// <summary>Ничего не пришло ни с сервера, ни из кэша.</summary>
+            public bool Empty => Remote == null && Local == null;
+
+            /// <summary>
+            /// Результат сервера, к которому добавлено то, что нашёл локальный кэш клиента и чего у сервера нет. Только что созданные или изменённые
+            /// объекты клиент знает сразу, а индекс сервера их ещё не видит (иногда минутами): без объединения они пропадали из ответа.
+            /// </summary>
+            public List<Guid> Merge(int take, out long total, out int fromCache)
+            {
+                var merged = SearchMerge.Combine(Remote?.Result, Remote?.Total ?? 0, Local?.Result, Local?.Total ?? 0, take);
+                total = merged.Total;
+                fromCache = merged.FromCache;
+                return merged.Ids;
+            }
         }
 
         /// <summary>
@@ -704,7 +720,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 foreach (var item in sorted.Take(max))
                     table.Rows.Add(new object[]
                     {
-                        item.Created.ToString("s"), item.ObjectId.ToString(), item.Object?.DisplayName,
+                        PilotTime.Iso(item.Created), item.ObjectId.ToString(), item.Object?.DisplayName,
                         _repository.GetPerson(item.CreatorId)?.DisplayName, item.Reason,
                     });
                 if (sorted.Count == 0)
@@ -728,7 +744,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return unit?.Title ?? "#" + unitId.ToString(CultureInfo.InvariantCulture);
                 }
 
-                object Until(DateTime value) => value.Year >= 3000 || value == default(DateTime) ? null : value.ToString("s");
+                object Until(DateTime value) => value.Year >= 3000 || value == default(DateTime) ? null : PilotTime.Iso(value);
 
                 foreach (var record in obj.Access2)
                 {
@@ -763,7 +779,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     table.Rows.Add(new object[]
                     {
                         r.Name, r.Kind, r.TargetId.ToString(), found ? target.DisplayName : null, found ? target.Type?.Name : null,
-                        r.Version == default(DateTime) ? null : r.Version.ToString("s"),
+                        r.Version == default(DateTime) ? null : PilotTime.Iso(r.Version),
                     });
                 }
                 return table;

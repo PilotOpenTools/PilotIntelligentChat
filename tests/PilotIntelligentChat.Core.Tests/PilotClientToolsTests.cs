@@ -216,6 +216,7 @@ namespace PilotIntelligentChat.Core.Tests
             var json = await Call(tools, "show_in_client", Args(("id", id.ToString()), ("version", "2026-12-01T10:30:00"), ("newTab", true)));
 
             Assert.True((bool)json["shown"]);
+            Assert.Contains("get_client_context", (string)json["hint"]);
             Assert.Equal(id, gateway.LastShow.ObjectId);
             Assert.Equal(new DateTime(2026, 12, 1, 10, 30, 0), gateway.LastShow.Version);
             Assert.True(gateway.LastShow.NewTab);

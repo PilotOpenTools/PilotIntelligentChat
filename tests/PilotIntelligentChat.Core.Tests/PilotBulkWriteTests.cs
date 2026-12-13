@@ -128,6 +128,7 @@ namespace PilotIntelligentChat.Core.Tests
         [InlineData("{\"lock\":true,\"freeze\":true}", "lock и freeze вместе")]
         [InlineData("{\"delete\":true,\"lock\":true}", "отдельным вызовом")]
         [InlineData("{\"restore\":true,\"subscribe\":[\"me\"]}", "отдельным вызовом")]
+        [InlineData("{\"delete\":true,\"moveTo\":\"3f2b6f38-6a53-45c4-a77e-c7ac5c1c8a11\"}", "отдельным вызовом")]
         public async Task Bulk_edit_refuses_conflicting_lock_freeze_and_delete_combinations(string extra, string expected)
         {
             var (tools, gateway, confirm) = Create();
@@ -140,6 +141,19 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Contains(expected, result.Text);
             Assert.Empty(confirm.Requests);
             Assert.Null(gateway.LastEdit);
+        }
+
+        [Fact]
+        public async Task Bulk_edit_restore_may_name_the_folder_to_return_to()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.BulkApply = AllDone;
+            var folder = Guid.NewGuid();
+
+            await Call(tools, "bulk_edit", new JObject { ["ids"] = new JArray(Ids(2)), ["restore"] = true, ["moveTo"] = folder.ToString() });
+
+            Assert.True(gateway.LastEdit.Restore);
+            Assert.Equal(folder, gateway.LastEdit.MoveTo);
         }
 
         [Fact]

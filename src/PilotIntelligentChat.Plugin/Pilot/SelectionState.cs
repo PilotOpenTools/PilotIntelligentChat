@@ -38,7 +38,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 _ids = items.Select(i => i.Id).ToArray();
                 _isContext = context?.IsContext;
                 _source = source;
-                _at = DateTime.Now;
+                _at = DateTime.UtcNow;
             }
         }
 
@@ -52,9 +52,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 Id = target.Id,
                 Name = target.DisplayName,
                 Type = target.Type?.Name,
-                Version = context.SelectedVersion.Year > 1 ? context.SelectedVersion.ToString("s") : null,
+                Version = context.SelectedVersion.Year > 1 ? PilotTime.Iso(context.SelectedVersion) : null,
                 Loaded = context.IsDocumentLoaded,
-                CapturedAt = DateTime.Now.ToString("HH:mm:ss"),
+                CapturedAt = PilotTime.Iso(DateTime.UtcNow),
             };
             lock (_gate)
                 _document = info;
@@ -66,7 +66,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             lock (_gate)
             {
                 _tasks = items;
-                _tasksAt = DateTime.Now.ToString("HH:mm:ss");
+                _tasksAt = PilotTime.Iso(DateTime.UtcNow);
             }
         }
 
@@ -76,7 +76,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             lock (_gate)
             {
                 _remarks = items;
-                _remarksAt = DateTime.Now.ToString("HH:mm:ss");
+                _remarksAt = PilotTime.Iso(DateTime.UtcNow);
             }
         }
 
@@ -93,7 +93,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     AllSelectedIds = _ids,
                     IsContext = _isContext,
                     Source = _source,
-                    CapturedAt = _at?.ToString("HH:mm:ss"),
+                    CapturedAt = PilotTime.Iso(_at),
                     Document = _document,
                     SelectedTasks = _tasks == null || _tasks.Length == 0 ? null : _tasks.Take(MaxShown).ToArray(),
                     SelectedTasksAt = _tasks == null || _tasks.Length == 0 ? null : _tasksAt,

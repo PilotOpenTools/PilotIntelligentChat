@@ -53,6 +53,18 @@ namespace PilotIntelligentChat.Plugin.Pilot
             return Equals(x, y);
         }
 
+        /// <summary>Папка, из которой объект ушёл в корзину (атрибут Delete_source; в SDK DELETE_SOURCE_PARENT); null, если её нет.</summary>
+        private static Guid? DeleteSourceParent(IDataObject o)
+        {
+            if (!o.Attributes.TryGetValue(SystemAttributeNames.DELETE_SOURCE_PARENT, out var value))
+                return null;
+            if (value is Guid id && id != Guid.Empty)
+                return id;
+            if (value is string text && Guid.TryParse(text, out var parsed) && parsed != Guid.Empty)
+                return parsed;
+            return null;
+        }
+
         private static bool InBin(IDataObject o) => o.ObjectStateInfo?.State == ObjectState.InRecycleBin;
 
         private static bool Gone(IDataObject o) => o.ObjectStateInfo?.State == ObjectState.DeletedPermanently;
@@ -267,7 +279,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         }
                     }
 
-                    if (newParent != null && o.ParentId != newParent.Id)
+                    // При возврате из корзины moveTo значит «вернуть в эту папку», отдельного перемещения не нужно.
+                    if (newParent != null && !request.Restore && o.ParentId != newParent.Id)
                     {
                         item.MoveTo = newParent.Id;
                         item.Diff.Add("в папку " + Quote(newParent.DisplayName));
@@ -284,9 +297,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
                             problems.Add(label + ": не в корзине");
                             continue;
                         }
+                        // У объекта в корзине ParentId пуст: прежняя папка записана в атрибуте Delete_source (так же возвращает клиент).
+                        var restoreParent = newParent?.Id ?? DeleteSourceParent(o);
+                        if (restoreParent == null)
+                        {
+                            problems.Add(label + ": прежняя папка неизвестна (нет атрибута Delete_source), передай moveTo с папкой, куда вернуть");
+                            continue;
+                        }
                         item.Restore = true;
-                        item.RestoreParent = o.ParentId;
-                        item.Diff.Add("из корзины");
+                        item.RestoreParent = restoreParent.Value;
+                        item.Diff.Add(newParent != null ? "из корзины в папку " + Quote(newParent.DisplayName) : "из корзины в прежнюю папку");
                     }
                     if (request.Secret != null && o.IsSecret != request.Secret.Value)
                     {

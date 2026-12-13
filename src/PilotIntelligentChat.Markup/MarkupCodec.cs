@@ -49,6 +49,19 @@ namespace PilotIntelligentChat.Markup
         /// Разбор атрибута markups. <paramref name="pageHeightDip"/> возвращает высоту страницы (с 1) в DIP; без неё границы не считаются.
         /// Бросает исключение, если байты не разбираются: вызывающий решает, как это показать.
         /// </summary>
+        /// <summary>
+        /// Отпечаток замечания для поиска повторов: текст (без лишних пробелов) и фигуры (вид, страница, цвет, границы с точностью 0.1 DIP).
+        /// Два замечания с одним отпечатком выглядят в клиенте одинаково. Бросает исключение, если байты не разбираются.
+        /// </summary>
+        public static string Signature(byte[] bytes, long currentVersionTicks, Func<int, double?> pageHeightDip, string comment)
+        {
+            var description = Describe(bytes, currentVersionTicks, pageHeightDip);
+            string N(double? value) => value == null ? "" : value.Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+            var shapes = description.Shapes.Select(s => string.Join(",", s.Subtype, s.Page, s.Color, N(s.X), N(s.Y), N(s.Width), N(s.Height)));
+            var text = string.Join(" ", (comment ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+            return text + "\n" + string.Join(";", shapes);
+        }
+
         public static MarkupDescription Describe(byte[] bytes, long currentVersionTicks, Func<int, double?> pageHeightDip)
         {
             var collection = MarkupSerializer.Deserialize(bytes);

@@ -24,7 +24,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["state"] = Str("Новое состояние (get_workflow_states)"),
                 ["moveTo"] = Str("GUID новой папки"),
                 ["delete"] = Flag("Отправить в корзину"),
-                ["restore"] = Flag("Вернуть из корзины в прежнюю папку"),
+                ["restore"] = Flag("Вернуть из корзины в прежнюю папку (или в moveTo)"),
                 ["secret"] = Flag("true: сделать секретными, false: открыть права родителя"),
                 ["lock"] = Flag("true: заблокировать для правки, false: снять"),
                 ["freeze"] = Flag("true: заморозить, false: разморозить"),
@@ -139,7 +139,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 throw new PilotToolException("Не задано, что менять: values, fromColumns, state, moveTo, delete, restore, secret, lock, freeze, subscribe или unsubscribe.");
             if (request.Delete && request.Restore)
                 throw new PilotToolException("delete и restore вместе нельзя.");
-            if ((request.Delete || request.Restore) && (request.Values.Count > 0 || request.PerObject != null || request.State != null || request.MoveTo != null
+            if ((request.Delete || request.Restore) && (request.Values.Count > 0 || request.PerObject != null || request.State != null || (request.MoveTo != null && !request.Restore)
                 || request.Lock != null || request.Freeze != null || request.Subscribe.Length > 0 || request.Unsubscribe.Length > 0))
                 throw new PilotToolException("delete и restore выполняй отдельным вызовом, без других изменений.");
             if (request.Lock != null && request.Freeze != null)
