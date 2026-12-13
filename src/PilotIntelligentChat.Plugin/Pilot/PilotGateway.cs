@@ -34,6 +34,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private readonly SelectionState _selection;
         private readonly Action<string, object> _log;
         private readonly PilotServices _extra;
+        private readonly RecentIds _recentTasks = new RecentIds(TimeSpan.FromMinutes(30));
 
         public PilotGateway(IObjectsRepository repository, ISearchService search, IObjectModifier modifier, ITabServiceProvider tabs,
             Dispatcher ui, SelectionState selection, Action<string, object> log,

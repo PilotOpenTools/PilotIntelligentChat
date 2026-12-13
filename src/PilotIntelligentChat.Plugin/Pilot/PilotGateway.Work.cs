@@ -565,6 +565,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var ids = new List<Guid>();
             string note = null;
             long total;
+            HashSet<Guid> recent = null;
             if (query.Attached != null)
             {
                 var doc = await LoadOneAsync(query.Attached.Value).ConfigureAwait(false);
@@ -601,6 +602,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     note = "Ответил только локальный кэш клиента: список может быть неполным";
                 else if (fromCache > 0)
                     note = "К ответу сервера добавлено из локального кэша клиента: " + fromCache + " (только что созданные задания, которые индекс сервера ещё не показывает)";
+                if (outcome.Remote != null)
+                    _recentTasks.Forget(outcome.Remote.Result);
+                var pending = _recentTasks.Missing(ids);
+                if (pending.Count > 0)
+                {
+                    ids.AddRange(pending);
+                    total += pending.Count;
+                    recent = new HashSet<Guid>(pending);
+                    note = (note == null ? "" : note + ". ") + "Добавлено созданных в этом чате заданий, которых индекс сервера ещё не показывает: " + pending.Count + " (сервер видит новое задание через минуту-две)";
+                }
                 note = (note == null ? "" : note + ". ") + "Служебные объекты: задания объекта находятся через attached, новое задание по id из ответа create_task";
             }
 
@@ -627,6 +638,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 {
                     if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded || !IsOfFamily(o.Type, SystemTypeNames.TASK_PREFIX))
                         continue;
+                    // Созданные чатом задания подмешаны без запроса к серверу, поэтому условия запроса проверяем здесь сами.
+                    if (recent != null && recent.Contains(id) && !MatchesRecent(o, query))
+                        continue;
                     if (executor != null && !Holds(o, SystemTaskAttributes.EXECUTOR_POSITION, executor))
                         continue;
                     if (initiator != null && !Holds(o, SystemTaskAttributes.INITIATOR_POSITION, initiator))
@@ -652,6 +666,20 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 table.Note = note;
                 return table;
             }).ConfigureAwait(false);
+        }
+
+        /// <summary>Условия поиска заданий (текст в названии, дата создания, корзина) для задания, подмешанного из списка созданных чатом.</summary>
+        private static bool MatchesRecent(IDataObject o, TaskQuery query)
+        {
+            if (InBin(o))
+                return false;
+            if (!string.IsNullOrWhiteSpace(query.Text) && (o.DisplayName ?? "").IndexOf(query.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
+                return false;
+            if (query.CreatedFrom != null && o.Created < Utc(query.CreatedFrom.Value))
+                return false;
+            if (query.CreatedTo != null && o.Created > Utc(query.CreatedTo.Value))
+                return false;
+            return true;
         }
 
         /// <summary>Человек по «me», id, логину или имени; название должности тоже подходит (занимающий её).</summary>
@@ -768,7 +796,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     await AttachAsync(created, plan.Attachments, settled).ConfigureAwait(false);
                 }
                 foreach (var pair in settled)
+                {
                     results[pair.Key] = pair.Value;
+                    if (pair.Value.Result == "ok" || pair.Value.Result == "unconfirmed")
+                        _recentTasks.Add(pair.Key);
+                }
                 stopped = settled.Values.Any(r => r.Result == "rejected");
             }
             return BulkOutcome(ReportItems(plan.Items, i => i.Id, i => i.Label), results, timer);

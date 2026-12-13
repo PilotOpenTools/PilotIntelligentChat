@@ -20,7 +20,7 @@ namespace PilotIntelligentChat.Core.Pilot
             const string g = PilotToolGroups.Work;
 
             yield return ReadTool(g, "find_tasks",
-                "Задания Pilot (объекты типов task_*): название, состояние, инициатор, исполнитель, срок, вложения. Фильтры: слова, executor и initiator (me, логин, имя, должность), state, сроки, создано; attached: задания, прикреплённые к объекту. Ответ набором sN.",
+                "Задания Pilot (типы task_*): название, состояние, инициатор, исполнитель, срок, вложения. Фильтры: слова, executor и initiator (me, логин, имя, должность), state, сроки, создано; attached: задания объекта. Ответ набором sN.",
                 Schema(new JObject
                 {
                     ["query"] = Str("Слова из атрибутов задания"),

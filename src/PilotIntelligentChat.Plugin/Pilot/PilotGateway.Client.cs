@@ -24,6 +24,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 Theme = Safe(() => _dialogs?.Theme.ToString()),
                 Database = url?.AbsolutePath.Trim('/'),
                 Server = url?.Host,
+                UtcOffset = PilotTime.Offset(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow)),
+                TimeZone = TimeZoneInfo.Local.Id,
             };
             return _selection.Snapshot(activeTab, tabs, client);
         });

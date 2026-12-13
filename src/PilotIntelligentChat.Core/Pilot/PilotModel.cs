@@ -136,6 +136,7 @@ namespace PilotIntelligentChat.Core.Pilot
         /// <summary>Откуда взято выделение (панель инструментов, контекстное меню) и когда: в SDK нет сервиса выделения.</summary>
         public string Source { get; set; }
 
+        /// <summary>Когда клиент прислал последний выбор: UTC с суффиксом Z.</summary>
         public string CapturedAt { get; set; }
 
         /// <summary>true: в обозревателе выбрана сама открытая папка, а не элементы списка (ObjectsViewContext.IsContext).</summary>
@@ -184,6 +185,12 @@ namespace PilotIntelligentChat.Core.Pilot
 
         public string Database { get; set; }
         public string Server { get; set; }
+
+        /// <summary>Смещение часового пояса пользователя от UTC (+03:00): время в ответах инструментов в UTC, пользователю его называют в этом поясе.</summary>
+        public string UtcOffset { get; set; }
+
+        /// <summary>Часовой пояс компьютера пользователя (идентификатор Windows).</summary>
+        public string TimeZone { get; set; }
     }
 
     public sealed class PickObjectsRequest

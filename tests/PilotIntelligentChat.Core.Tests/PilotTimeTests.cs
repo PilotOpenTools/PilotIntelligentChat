@@ -26,6 +26,17 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal(local.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), PilotTime.Iso(local));
         }
 
+        [Theory]
+        [InlineData(3, 0, "+03:00")]
+        [InlineData(0, 0, "+00:00")]
+        [InlineData(-5, 0, "-05:00")]
+        [InlineData(5, 30, "+05:30")]
+        [InlineData(-3, -30, "-03:30")]
+        public void Offset_is_written_with_sign_hours_and_minutes(int hours, int minutes, string expected)
+        {
+            Assert.Equal(expected, PilotTime.Offset(new TimeSpan(hours, minutes, 0)));
+        }
+
         [Fact]
         public void A_missing_time_stays_missing()
         {

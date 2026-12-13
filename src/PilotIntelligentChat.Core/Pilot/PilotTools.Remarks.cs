@@ -75,7 +75,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["file"] = Str("Файл, как у get_page_image"),
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find слово в слово как в doc_text и comment. К картинке (фото, план, чертёж): shapes в пикселях get_page_image с теми же page и scale. Пачкой: set с колонками id, comment, find, page, style, color.",
+                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find слово в слово как в doc_text и comment. К картинке (фото, план, чертёж): shapes в пикселях get_page_image с теми же page и scale. Пачкой: set (id, comment, find, page, style, color).",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
