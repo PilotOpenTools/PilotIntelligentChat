@@ -4,7 +4,9 @@
 
 ## [Не выпущено]
 
-Нужен общий чат NetIntelligentChat 0.1.5 (`NicVersion`): в нём доступ к файлам и сайтам с карточкой запроса.
+## [0.3.3] - 2026-12-13
+
+Общий чат NetIntelligentChat 0.1.5. Проверено вживую на клиенте 26.20 (ветки до выпуска, настоящая модель, 25 запросов).
 
 ### Добавлено
 
@@ -18,6 +20,7 @@
 
 ### Исправлено
 
+- После «Всегда» в ленте чата писало «Отклонено», хотя доступ был выдан (общий чат 0.1.5).
 - «Доступ к файлам компьютера выключен» говорилось и тогда, когда доступ включён, а список папок пуст. Теперь это сообщение только про выключенный доступ и говорит, где его включить; про пустой список и про путь вне списка сообщает общий чат (названа папка и что сделать).
 
 ## [0.3.2] - 2026-12-13
@@ -163,7 +166,8 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.2...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.2.0...v0.3.0
