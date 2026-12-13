@@ -151,6 +151,9 @@ namespace PilotIntelligentChat.Core.Tests
         public List<string> Calls { get; } = new List<string>();
         public WriteOutcome Outcome { get; set; } = new WriteOutcome { Status = WriteStatus.Synchronized, SettleMs = 30 };
         public bool ThrowNotFound { get; set; }
+
+        /// <summary>Если задан, get_object бросает отказ с этим кодом и текстом (журнал ошибок инструментов).</summary>
+        public PilotToolException ThrowInstead { get; set; }
         public int BigAttributeChars { get; set; }
 
         public Task<PilotUser> GetCurrentUserAsync(CancellationToken c)
@@ -465,6 +468,8 @@ namespace PilotIntelligentChat.Core.Tests
         public Task<ObjectDetails> GetObjectAsync(Guid id, CancellationToken c)
         {
             Calls.Add("get_object:" + id);
+            if (ThrowInstead != null)
+                throw ThrowInstead;
             if (ThrowNotFound)
                 throw new PilotToolException("Объект не найден или нет доступа");
             var attributes = new Dictionary<string, object> { ["Code"] = BigAttributeChars > 0 ? new string('x', BigAttributeChars) : "A-1" };

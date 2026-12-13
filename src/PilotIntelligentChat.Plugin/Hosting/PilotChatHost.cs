@@ -25,19 +25,34 @@ namespace PilotIntelligentChat.Plugin.Hosting
         private static readonly object StartGate = new object();
 
         private readonly PilotTabSurface _surface;
+        private readonly object _repository;
+        private readonly string _connection;
 
         public static PilotChatHost Current { get; private set; }
 
+        /// <summary>
+        /// Поднимает чат при старте клиента. Если клиент создал расширения заново (смена базы, повторный вход), прежний чат держит службы уничтоженного
+        /// подключения и ничего не загружает: он закрывается, а вместо него собирается новый на новых службах (настройки и история на диске, остаются).
+        /// </summary>
         public static void EnsureStarted(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo,
             IPilotDialogService dialogs = null, IFileProvider files = null, PilotServices extra = null)
         {
             lock (StartGate)
             {
-                if (Current != null)
-                    return;
+                var connection = HostRestart.ConnectionKey(clientInfo?.ConnectionString?.Host, clientInfo?.ConnectionString?.AbsolutePath.Trim('/'));
+                var previous = Current;
+                if (previous != null)
+                {
+                    var reason = HostRestart.Reason(previous._repository, previous._connection, repository, connection);
+                    if (reason == null)
+                        return;
+                    previous.Retire(reason, connection);
+                    Current = null;
+                }
+
                 try
                 {
-                    Current = new PilotChatHost(repository, tabs, search, modifier, clientInfo, dialogs, files, extra);
+                    Current = new PilotChatHost(repository, tabs, search, modifier, clientInfo, dialogs, files, extra, connection);
                 }
                 catch (Exception ex)
                 {
@@ -47,8 +62,38 @@ namespace PilotIntelligentChat.Plugin.Hosting
             }
         }
 
-        private PilotChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo, IPilotDialogService dialogs, IFileProvider files, PilotServices extra)
+        /// <summary>Закрывает чат, привязанный к уничтоженному подключению: окно, вкладка и ресурсы. Журнал получает причину (без паролей: только сервер и база).</summary>
+        private void Retire(string reason, string newConnection)
         {
+            try
+            {
+                Chat.Log.Write("host-restart", new { reason, from = _connection, to = newConnection });
+            }
+            catch (Exception)
+            {
+                // журнал недоступен: чат всё равно закрываем
+            }
+
+            // Вызываем из потока MEF, а интерфейс может ждать эту же сборку: закрываем на UI-потоке без ожидания.
+            var ui = Chat.Ui;
+            ui.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    _surface.TryClose(Chat.Title);
+                }
+                catch (Exception)
+                {
+                    // вкладка старого окна клиента уже исчезла вместе с ним
+                }
+                Chat.Dispose();
+            }));
+        }
+
+        private PilotChatHost(IObjectsRepository repository, ITabServiceProvider tabs, ISearchService search, IObjectModifier modifier, IClientInfo clientInfo, IPilotDialogService dialogs, IFileProvider files, PilotServices extra, string connection)
+        {
+            _repository = repository;
+            _connection = connection;
             var ui = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             Selection = new SelectionState();
             _surface = new PilotTabSurface(tabs);
@@ -62,6 +107,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Tools(services => new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo, extra),
                     services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy))
+                .Defaults(PilotDefaults.FirstRun)
                 .StandardModules();
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());

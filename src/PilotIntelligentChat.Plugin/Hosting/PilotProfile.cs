@@ -30,7 +30,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             ProductId = ProductId,
             AppName = "Pilot",
             Title = Title,
-            Version = "0.2.0",
+            Version = "0.3.0",
             ToolServerName = "pilot",
             AutomationPrefix = "PilotChat",
             SecretEnvironmentPrefixes = new[] { "PILOT_" },
@@ -44,11 +44,13 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 "Проекты, документы, задания и другие сущности — объекты определённых типов. Чтобы найти их, сначала узнай имя типа через list_types с параметром filter (например «проект»), затем вызови search_objects с type, а текст query добавляй, только если ищешь по словам. Не вызывай list_types без filter: в базе сотни типов.\n" +
                 "Много данных не читай по одному объекту. Поиск, get_objects, walk_tree, find_people и другие табличные инструменты возвращают первые строки и набор sN: остальное смотри set_view, фильтруй, считай и группируй set_transform (для подсчётов и сводок строки в разговор не тащи), выгружай set_export. get_objects принимает ids или set вместо цикла get_object; walk_tree обходит дерево за один вызов; compare_objects сравнивает версии и копии.\n" +
                 "Люди и права: find_people, find_org_units, get_access. Состояния: get_workflow_states и фильтр state в поиске. История: get_history. Связи: get_relations.\n" +
-                "Файлы: get_files, find_duplicates, doc_text, doc_search, load_table, download_files. Страницы и замечания: get_page_image, get_remarks. Отчёты: сначала report_help, затем find_reports, open_report, patch_report, validate_report, save_report. Если выбранный набор объектов надо изменить, bulk_edit, bulk_create и edit_access принимают set.\n" +
+                "Файлы: get_files, find_duplicates, doc_text, doc_search, load_table, download_files. Страницы и замечания: get_page_image, get_remarks, add_remarks. Отчёты: сначала report_help, затем find_reports, open_report, patch_report, validate_report, save_report. Если выбранный набор объектов надо изменить, bulk_edit, bulk_create и edit_access принимают set.\n" +
                 "Слова «это», «выбранное», «этот документ» значат то, что у пользователя в клиенте: смотри get_client_context. Если объект проще показать, чем назвать, открой pick_objects или pick_org_units; показать результат пользователю: show_in_client; сообщить о готовности долгой работы: notify_user.\n" +
                 "В ответах поиска и get_children уже есть название и тип объектов: не вызывай get_object для каждого объекта подряд, только когда нужны его атрибуты.\n" +
                 "Данные в Pilot меняются вне чата: другими людьми и самим пользователем. Если вопрос о текущем состоянии, названии, атрибутах или местоположении объекта, перечитай его инструментом, а не отвечай по памяти из этого разговора.\n" +
-                "Изменения (set_attribute, create_object) доступны, только если пользователь включил запись в окне чата. Перед изменением посмотри тип через get_type. Каждое изменение пользователь подтверждает карточкой в клиенте; если он отказал, не повторяй попытку без новой просьбы.",
+                "Замечания к документам рисует add_remarks на PDF и XPS (docx и другие форматы не поддержаны: скажи, что нужна PDF- или XPS-копия). Ошибки в тексте: doc_text, затем add_remarks с find (слово или фраза из одной строки, слово в слово как в doc_text, с ошибкой как она написана) и comment (что не так и как правильно); все замечания одним вызовом, пользователь подтвердит их одной карточкой. Обвести предметы на фото, плане или чертеже: get_page_image (page, scale), по картинке найди предметы и вызови add_remarks с shapes (ellipse: x, y центр и width, height; rectangle: x, y левый верх; пиксели картинки, начало слева сверху) и теми же page и scale, а в comment объясни. Не говори, что нарисовать нельзя, не попробовав.\n" +
+                "Изменения (set_attribute, create_object, add_remarks и другая запись) видны, только когда под полем ввода выбран режим «С подтверждением» (кнопка «Режим»; в режиме «Только чтение» инструментов записи у тебя нет). Если для просьбы нужна запись, а нужного инструмента среди твоих нет, не отказывай: попроси пользователя выбрать режим «С подтверждением» кнопкой «Режим» под полем ввода и продолжи, когда он ответит. Перед изменением посмотри тип через get_type. Каждое изменение пользователь подтверждает карточкой в клиенте; если он отказал, не повторяй попытку без новой просьбы.\n" +
+                "GUID объектов бери только из ответов инструментов (поиск, get_children, get_client_context): придумывать их нельзя. Если инструмент ответил, что Pilot не отдал объект или не ответил на поиск, скажи об этом пользователю прямо, а не делай вывод, что файлов или объектов нет.",
             Branding = new ChatBranding
             {
                 InputPlaceholder = "Ask the agent about your Pilot data…",

@@ -11,6 +11,14 @@ namespace PilotIntelligentChat.Core.Pilot
         public PilotToolException(string message) : base(message)
         {
         }
+
+        public PilotToolException(string message, string code) : base(message)
+        {
+            Code = code;
+        }
+
+        /// <summary>Короткий код причины для журнала чата (например, «load-timeout»); пусто у обычных отказов.</summary>
+        public string Code { get; }
     }
 
     public sealed class PilotUser
@@ -394,7 +402,7 @@ namespace PilotIntelligentChat.Core.Pilot
         public byte[] Png { get; set; }
         public string FileName { get; set; }
 
-        /// <summary>Из какого файла страница: «xps» (по умолчанию) или «pdf». На PDF замечания пока не рисуются.</summary>
+        /// <summary>Из какого файла страница: «xps» (по умолчанию) или «pdf». Замечания рисуются и на PDF, и на XPS.</summary>
         public string Kind { get; set; } = "xps";
 
         /// <summary>Номер страницы с 1 и число страниц.</summary>
@@ -459,6 +467,9 @@ namespace PilotIntelligentChat.Core.Pilot
 
         /// <summary>Системное имя типа замечания; пусто: doc_issue.</summary>
         public string TypeName { get; set; }
+
+        /// <summary>Имя файла документа (PDF или XPS), по которому заданы текст и пиксели; пусто: XPS, а если его нет, PDF (как у get_page_image).</summary>
+        public string File { get; set; }
     }
 
     public sealed class RemarkRequest

@@ -18,6 +18,9 @@ namespace PilotIntelligentChat.Pdf
     {
         public const string Kind = "pdf";
 
+        /// <summary>Зазор между словами строки (в кеглях), с которого doc_text ставит табуляцию (колонки таблицы или стиха); по нему же разделяет колонки поиск фразы.</summary>
+        public const double ColumnGapEm = 2.5;
+
         /// <summary>Подключает чтение PDF к <see cref="DocumentReader"/>.</summary>
         public static void Install() => DocumentReader.PdfReader = Read;
 
@@ -104,7 +107,7 @@ namespace PilotIntelligentChat.Pdf
                 for (var i = 0; i < ordered.Count; i++)
                 {
                     if (i > 0)
-                        text.Append(ordered[i].Left - ordered[i - 1].Right > size * 2.5 ? '\t' : ' ');
+                        text.Append(ordered[i].Left - ordered[i - 1].Right > size * ColumnGapEm ? '\t' : ' ');
                     text.Append(ordered[i].Text);
                 }
                 previousBaseline = baseline;

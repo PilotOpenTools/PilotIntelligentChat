@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using PilotIntelligentChat.Core.Documents;
@@ -16,6 +17,40 @@ namespace PilotIntelligentChat.Plugin.Hosting
             DocumentReader.PdfReader = Read;
         }
 
+        /// <summary>Размеры страниц PDF в единицах 1/96 дюйма (для замечаний). Сбой загрузки PdfPig даёт понятную <see cref="InvalidDataException"/>.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static List<XpsPageSize> Pages(byte[] bytes)
+        {
+            try
+            {
+                return PdfGeometry.Pages(bytes);
+            }
+            catch (Exception ex) when (IsLoadFailure(ex))
+            {
+                throw LoadFailure(ex);
+            }
+        }
+
+        /// <summary>Слова страниц PDF с координатами (для поиска фразы в замечаниях).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static List<XpsTextBlock> Blocks(byte[] bytes)
+        {
+            try
+            {
+                return PdfGeometry.Blocks(bytes);
+            }
+            catch (Exception ex) when (IsLoadFailure(ex))
+            {
+                throw LoadFailure(ex);
+            }
+        }
+
+        private static bool IsLoadFailure(Exception ex) =>
+            ex is FileNotFoundException || ex is FileLoadException || ex is BadImageFormatException || ex is TypeLoadException || ex is MissingMethodException || ex is TypeInitializationException;
+
+        private static InvalidDataException LoadFailure(Exception ex) =>
+            new InvalidDataException("Библиотека чтения PDF не загрузилась в этом клиенте (" + ex.GetType().Name + "): " + ex.Message);
+
         // Без встраивания: типы PdfPig должны подгружаться внутри PdfTextReader.Read, под этим try, а не при компиляции этого метода.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static DocumentContent Read(byte[] bytes)
@@ -24,9 +59,9 @@ namespace PilotIntelligentChat.Plugin.Hosting
             {
                 return PdfTextReader.Read(bytes);
             }
-            catch (Exception ex) when (ex is FileNotFoundException || ex is FileLoadException || ex is BadImageFormatException || ex is TypeLoadException || ex is MissingMethodException || ex is TypeInitializationException)
+            catch (Exception ex) when (IsLoadFailure(ex))
             {
-                throw new InvalidDataException("Библиотека чтения PDF не загрузилась в этом клиенте (" + ex.GetType().Name + "): " + ex.Message + " Страницу можно посмотреть через get_page_image.");
+                throw new InvalidDataException(LoadFailure(ex).Message + " Страницу можно посмотреть через get_page_image.");
             }
         }
     }

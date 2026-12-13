@@ -23,13 +23,13 @@ namespace PilotIntelligentChat.Core.Pilot
             const string g = PilotToolGroups.Remarks;
 
             yield return ReadTool(g, "get_page_image",
-                "Страница документа (XPS или PDF) картинкой, чтобы увидеть чертёж, штамп, подписи, рисунки. Нужна модель с поддержкой изображений. Координаты замечаний ставятся в пикселях этой картинки: используй те же page и scale.",
+                "Страница документа (PDF или XPS) картинкой: чертёж, штамп, подписи, рисунки. Нужна модель с поддержкой изображений. Фигуры add_remarks ставятся в пикселях этой картинки (от левого верха), с теми же page и scale.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID документа"),
                     ["page"] = Num("Номер страницы с 1, по умолчанию 1"),
                     ["scale"] = new JObject { ["type"] = "number", ["description"] = "Пикселей на единицу страницы: 0.5-4, по умолчанию " + DefaultPageScale.ToString(CultureInfo.InvariantCulture) + ". Мелкий текст и чертежи: 2-3" },
-                    ["file"] = Str("Имя файла, если их несколько"),
+                    ["file"] = Str("Имя файла, если их несколько; без него XPS, иначе PDF"),
                 }, "id"), PageImageAsync);
 
             var remarks = new JObject
@@ -61,16 +61,17 @@ namespace PilotIntelligentChat.Core.Pilot
             {
                 ["id"] = Str("GUID документа"),
                 ["comment"] = Str("Текст замечания"),
-                ["find"] = Str("Фраза документа, которую выделить (как написана)"),
+                ["find"] = Str("Фраза из одной строки, как в doc_text"),
                 ["page"] = Num("Страница с 1, где искать фразу; без неё на любой"),
                 ["occurrence"] = Num("Какое вхождение, с 0"),
                 ["style"] = Str("highlight (по умолчанию), underline, strikeout"),
                 ["color"] = Str(RemarkColors),
                 ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры замечания, пиксели картинки get_page_image" },
                 ["type"] = Str("Тип замечания, по умолчанию doc_issue"),
+                ["file"] = Str("Файл, как у get_page_image"),
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания в документах (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (выделение, подчёркивание, зачёркивание). Фигуры: shapes в пикселях картинки get_page_image с тем же scale. Пачкой: set с колонками id, comment, find, page, style, color.",
+                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find слово в слово как в doc_text и comment. К картинке (фото, план, чертёж): shapes в пикселях get_page_image с теми же page и scale. Только PDF и XPS. Пачкой: set с колонками id, comment, find, page, style, color.",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
@@ -99,6 +100,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 var style = Column("style");
                 var color = Column("color");
                 var occurrence = Column("occurrence");
+                var fileColumn = Column("file");
                 if (find < 0)
                     throw new PilotToolException("В наборе нет колонки find (фраза для выделения). Для фигур передай items.");
                 foreach (var row in set.Rows)
@@ -113,6 +115,8 @@ namespace PilotIntelligentChat.Core.Pilot
                         item.Page = (int)pageNumber;
                     if (occurrence >= 0 && Cells.TryNumber(row[occurrence], out var occurrenceNumber))
                         item.Occurrence = (int)occurrenceNumber;
+                    if (fileColumn >= 0 && !string.IsNullOrWhiteSpace(Cells.Text(row[fileColumn])))
+                        item.File = Cells.Text(row[fileColumn]);
                     if (style >= 0 && !string.IsNullOrWhiteSpace(Cells.Text(row[style])))
                         item.Style = Cells.Text(row[style]);
                     if (color >= 0 && !string.IsNullOrWhiteSpace(Cells.Text(row[color])))
@@ -153,6 +157,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 Style = Optional(token, "style") ?? "highlight",
                 Color = Optional(token, "color") ?? "red",
                 TypeName = Optional(token, "type"),
+                File = Optional(token, "file"),
             };
             if (token["shapes"] is JArray shapes)
             {
@@ -197,8 +202,8 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["pageWidth"] = Math.Round(image.PageWidth, 1),
                 ["pageHeight"] = Math.Round(image.PageHeight, 1),
                 ["note"] = "Координаты x и y в пикселях картинки, начало слева сверху. " + (image.Kind == "pdf"
-                    ? "Это PDF: замечания на него пока не рисуются (только на XPS)."
-                    : "Для замечаний передавай тот же page и scale=" + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + "."),
+                    ? "Это PDF: замечания на него рисуются так же, как на XPS. Для фигур передавай в add_remarks тот же page и scale=" + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + "."
+                    : "Для фигур в add_remarks передавай тот же page и scale=" + Math.Round(image.Scale, 3).ToString(CultureInfo.InvariantCulture) + "."),
             };
             if (image.Kind == "pdf")
                 answer["kind"] = "pdf";
