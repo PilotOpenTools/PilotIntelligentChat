@@ -608,9 +608,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 if (pending.Count > 0)
                 {
                     ids.AddRange(pending);
-                    total += pending.Count;
                     recent = new HashSet<Guid>(pending);
-                    note = (note == null ? "" : note + ". ") + "Добавлено созданных в этом чате заданий, которых индекс сервера ещё не показывает: " + pending.Count + " (сервер видит новое задание через минуту-две)";
                 }
                 note = (note == null ? "" : note + ". ") + "Служебные объекты: задания объекта находятся через attached, новое задание по id из ответа create_task";
             }
@@ -634,6 +632,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     o.Attributes.TryGetValue(attribute, out var value) && value is int[] positions ? string.Join(", ", positions.Select(PositionLabel)) : null;
 
                 var table = new PilotTable { Columns = new[] { "id", "type", "name", "state", "initiator", "executor", "created", "deadline", "attachments", "parent" } };
+                var recentRows = 0;
                 foreach (var id in ids)
                 {
                     if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded || !IsOfFamily(o.Type, SystemTypeNames.TASK_PREFIX))
@@ -659,9 +658,15 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         o.Id.ToString(), o.Type.Name, o.DisplayName, stateText, Positions(o, SystemTaskAttributes.INITIATOR_POSITION), Positions(o, SystemTaskAttributes.EXECUTOR_POSITION),
                         PilotTime.Iso(o.Created), PilotTime.Iso(deadline), (long)o.Relations.Count(r => r.Type == ObjectRelationType.TaskAttachments), o.ParentId == Guid.Empty ? null : o.ParentId.ToString(),
                     });
+                    if (recent != null && recent.Contains(id))
+                        recentRows++;
                     if (table.Rows.Count >= query.Max)
                         break;
                 }
+                // Подмешанные задания входят в ответ и в «найдено» только если прошли условия запроса.
+                total += recentRows;
+                if (recentRows > 0)
+                    note = (note == null ? "" : note + ". ") + "Добавлено созданных в этом чате заданий, которых индекс сервера ещё не показывает: " + recentRows + " (сервер видит новое задание через минуту-две)";
                 table.Total = executor != null || initiator != null || state != null || query.DeadlineFrom != null || query.DeadlineTo != null ? table.Rows.Count : total;
                 table.Note = note;
                 return table;
