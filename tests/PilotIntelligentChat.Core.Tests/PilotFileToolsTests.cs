@@ -227,6 +227,20 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Delete_by_mask_that_only_matches_a_source_file_says_to_remove_it_in_the_client()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "A", "один.txt", Utf8("x"));
+            gateway.AddFile(Guid.NewGuid(), "A (исходный файл)", "чертёж.dwg", Utf8("source")).ParentId = _objectA;
+
+            var text = await Fail(tools, "delete_files", new JObject { ["ids"] = new JArray(_objectA.ToString()), ["name"] = "*.dwg" });
+
+            Assert.Contains("исходные файлы", text);
+            Assert.Contains("чертёж.dwg", text);
+            Assert.Contains("«ФАЙЛЫ»", text);
+        }
+
+        [Fact]
         public async Task Find_duplicates_groups_equal_content_and_marks_extra_copies()
         {
             var (tools, gateway, _) = Create();
