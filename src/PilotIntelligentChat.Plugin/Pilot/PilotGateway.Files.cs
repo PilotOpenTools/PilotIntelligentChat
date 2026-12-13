@@ -37,6 +37,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
         public async Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken cancellation)
         {
             var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
+            RequireSomeLoaded(ids, loaded);
             return await OnUi(() =>
             {
                 var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified" } };

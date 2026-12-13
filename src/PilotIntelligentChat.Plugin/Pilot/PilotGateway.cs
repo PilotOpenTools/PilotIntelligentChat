@@ -19,8 +19,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
     /// </summary>
     internal sealed partial class PilotGateway : IPilotGateway
     {
-        private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(15);
-        private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan LoadTimeout = PilotTimeouts.Load;
+        private static readonly TimeSpan SearchTimeout = PilotTimeouts.Search;
         private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(30);
 
         private readonly IObjectsRepository _repository;
@@ -349,10 +349,29 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             var loaded = await LoadAsync(new[] { id }).ConfigureAwait(false);
             if (!loaded.TryGetValue(id, out var obj))
-                throw new PilotToolException("Объект " + id + " не загрузился за " + (int)LoadTimeout.TotalSeconds + " с");
+                throw new PilotToolException(LoadTimeoutMessage(new[] { id }), "load-timeout");
             if (obj.State == DataState.NonExistent)
-                throw new PilotToolException("Объект " + id + " не существует или к нему нет доступа");
+                throw new PilotToolException("Объект " + id + " не существует или к нему нет доступа", "not-found");
             return obj;
+        }
+
+        /// <summary>Объекты, которые клиент не отдал за время ожидания, называются таймаутом: это не «нет такого объекта» и не «пусто».</summary>
+        private static string LoadTimeoutMessage(IList<Guid> ids) =>
+            "Pilot не отдал " + (ids.Count == 1 ? "объект " + ids[0] : ids.Count + " объектов (первый " + ids[0] + ")") + " за " + (int)LoadTimeout.TotalSeconds +
+            " с: клиент не ответил (занят, нет связи с сервером или такого объекта нет). GUID нельзя придумывать: бери из search_objects, get_children или get_client_context.";
+
+        /// <summary>
+        /// Если ни один из запрошенных объектов не загрузился, это ошибка с причиной (таймаут или «нет доступа»), а не пустой ответ: иначе модель
+        /// решает, что у объекта нет файлов или замечаний. Если загрузился хотя бы один, пропуски называет Note ответа.
+        /// </summary>
+        private static void RequireSomeLoaded(IList<Guid> ids, IDictionary<Guid, IDataObject> loaded)
+        {
+            if (ids.Count == 0 || ids.Any(id => loaded.TryGetValue(id, out var o) && o.State == DataState.Loaded))
+                return;
+            var silent = ids.Where(id => !loaded.ContainsKey(id)).ToList();
+            if (silent.Count > 0)
+                throw new PilotToolException(LoadTimeoutMessage(silent), "load-timeout");
+            throw new PilotToolException(ids.Count == 1 ? "Объект " + ids[0] + " не существует или к нему нет доступа" : "Ни один из " + ids.Count + " объектов не существует или нет доступа", "not-found");
         }
 
         private async Task<Dictionary<Guid, IDataObject>> LoadAsync(Guid[] ids)
@@ -361,14 +380,23 @@ namespace PilotIntelligentChat.Plugin.Pilot
             if (ids.Length == 0)
                 return found;
             var pending = new HashSet<Guid>(ids);
-            await ObservableWait.RunAsync<IDataObject>(_ui, () => _repository.SubscribeObjects2(ids), o =>
+
+            // Основной путь SubscribeObjects2; если он молчит дольше PilotTimeouts.LoadFallbackAfter или бросает исключение, рядом подписывается старый SubscribeObjects
+            // (в SDK 26.20 он помечен устаревшим, но клиент его поддерживает, и PilotLookUp грузит им объекты).
+#pragma warning disable CS0618
+            var result = await ObservableWait.RunWithFallbackAsync<IDataObject>(_ui, () => _repository.SubscribeObjects2(ids), () => _repository.SubscribeObjects(ids), o =>
             {
                 if (o == null || (o.State != DataState.Loaded && o.State != DataState.NonExistent))
                     return false;
                 if (pending.Remove(o.Id))
                     found[o.Id] = o;
                 return pending.Count == 0;
-            }, LoadTimeout).ConfigureAwait(false);
+            }, PilotTimeouts.LoadFallbackAfter, LoadTimeout).ConfigureAwait(false);
+#pragma warning restore CS0618
+
+            // В журнал попадает всё необычное: запасной путь, ошибка подписки, таймаут или медленный ответ. Быстрый обычный ответ не пишется.
+            if (result.Path != "primary" || result.PrimaryError != null || result.Ms >= 1000)
+                _log?.Invoke("pilot-load", new { path = result.Path, wanted = ids.Length, got = found.Count, ms = result.Ms, primaryError = result.PrimaryError, fallbackError = result.FallbackError });
             return found;
         }
 

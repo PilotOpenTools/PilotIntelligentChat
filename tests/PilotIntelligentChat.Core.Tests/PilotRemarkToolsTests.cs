@@ -94,7 +94,7 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public async Task A_pdf_page_says_that_remarks_cannot_be_drawn_on_it_yet()
+        public async Task A_pdf_page_says_that_remarks_are_drawn_on_it_like_on_xps()
         {
             var (tools, gateway, _) = Create();
             gateway.PageImageResult = new PageImage { Png = new byte[] { 0x89, 1 }, FileName = "чертёж.pdf", Kind = "pdf", Page = 1, Pages = 2, PixelWidth = 1190, PixelHeight = 1684, Scale = 1.5, PageWidth = 793, PageHeight = 1122 };
@@ -105,7 +105,9 @@ namespace PilotIntelligentChat.Core.Tests
             var json = JObject.Parse(result.Text);
             Assert.Equal("pdf", (string)json["kind"]);
             Assert.Contains("PDF", (string)json["note"]);
-            Assert.DoesNotContain("scale=", (string)json["note"]);
+            Assert.Contains("add_remarks", (string)json["note"]);
+            Assert.Contains("scale=1.5", (string)json["note"]);
+            Assert.DoesNotContain("не рисуются", (string)json["note"]);
         }
 
         [Theory]
@@ -265,6 +267,36 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal("red", item.Color);
             Assert.Equal(0, item.Page);
             Assert.Equal(PilotTools.DefaultPageScale, gateway.LastRemarks.Scale);
+        }
+
+        [Fact]
+        public async Task Add_remarks_passes_the_chosen_file_of_the_document_from_items_and_from_a_set()
+        {
+            var (tools, gateway, _) = Create();
+            await Call(tools, "add_remarks", new JObject { ["items"] = new JArray(new JObject { ["id"] = _document.ToString(), ["find"] = "а", ["file"] = "стих.pdf" }, new JObject { ["id"] = _document.ToString(), ["find"] = "б" }) });
+
+            Assert.Equal("стих.pdf", gateway.LastRemarks.Items[0].File);
+            Assert.Null(gateway.LastRemarks.Items[1].File);
+
+            var store = new DataSetStore();
+            var set = store.Add(new[] { "id", "find", "file" }, new System.Collections.Generic.List<object[]> { new object[] { _document.ToString(), "в", "стих.xps" } }, "с файлом", out _);
+            await Call(tools, "add_remarks", new JObject { ["set"] = set.Id }, store);
+
+            Assert.Equal("стих.xps", Assert.Single(gateway.LastRemarks.Items).File);
+        }
+
+        [Fact]
+        public void Add_remarks_says_it_draws_on_pdf_and_xps_and_nothing_else()
+        {
+            var (tools, _, _) = Create();
+
+            var description = tools.ListTools().Single(t => t.Name == "add_remarks").Description;
+
+            Assert.Contains("PDF", description);
+            Assert.Contains("XPS", description);
+            Assert.Contains("doc_text", description);
+            Assert.Contains("get_page_image", description);
+            Assert.DoesNotContain("только XPS", description);
         }
 
         [Fact]

@@ -10,6 +10,7 @@ using Ascon.Pilot.SDK;
 using PilotIntelligentChat.Core.Documents;
 using PilotIntelligentChat.Core.Pilot;
 using PilotIntelligentChat.Markup;
+using PilotIntelligentChat.Plugin.Hosting;
 using AsconMarkup = Ascon.Pilot.DataClasses.Markups.Markup;
 using NetIntelligentChat.Core.Localization;
 
@@ -23,19 +24,42 @@ namespace PilotIntelligentChat.Plugin.Pilot
     {
         private const string RemarksFolderType = "doc_remarksFolder";
         private const string DefaultRemarkType = "doc_issue";
-        private const long MaxXpsBytes = 120L * 1024 * 1024;
+        private const long MaxPageFileBytes = 120L * 1024 * 1024;
         private const double MaxImageSide = 2400;
         private const int GeometryDocuments = 30;
 
-        // ---- XPS документа ----
+        // ---- файл документа для страниц и замечаний (XPS или PDF) ----
 
-        private sealed class XpsFile
+        /// <summary>
+        /// Файл, по которому строятся картинка страницы и замечания. Размеры страниц и положение текста берутся из него же,
+        /// поэтому пиксели get_page_image и замечания всегда считаются по одному и тому же файлу.
+        /// </summary>
+        private sealed class PageFile
         {
             public IFile File;
             public byte[] Bytes;
+            public bool IsPdf;
+            public List<XpsPageSize> Sizes;
+            private List<XpsPage> _xpsPages;
+            private List<XpsTextBlock> _blocks;
+
+            /// <summary>Куски текста со страниц (у XPS из Glyphs, у PDF слова PdfPig) в единицах 1/96 дюйма.</summary>
+            public List<XpsTextBlock> Blocks()
+            {
+                if (_blocks != null)
+                    return _blocks;
+                if (IsPdf)
+                    return _blocks = PdfSupport.Blocks(Bytes);
+                _xpsPages = _xpsPages ?? XpsPackage.Pages(Bytes);
+                return _blocks = XpsText.Blocks(_xpsPages);
+            }
+
+            public List<XpsTextBlock> Find(string phrase) =>
+                IsPdf ? XpsText.Find(Blocks(), phrase, PilotIntelligentChat.Pdf.PdfTextReader.ColumnGapEm) : XpsText.Find(Blocks(), phrase);
         }
 
         private static readonly string[] XpsExtensions = { ".xps", ".oxps" };
+        private static readonly string[] PdfExtensions = { ".pdf" };
 
         /// <summary>Файл по имени (точному или части) среди файлов с нужными расширениями; без имени первый.</summary>
         private static IFile PickByName(IList<IFile> files, string fileName, params string[] extensions)
@@ -46,10 +70,34 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 : candidates.FirstOrDefault(f => string.Equals(f.Name, fileName, StringComparison.OrdinalIgnoreCase)) ?? candidates.FirstOrDefault(f => f.Name.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
+        /// <summary>XPS предпочтительнее (клиент рисует его как есть); PDF берётся, если XPS нет или файл назван явно. Один выбор для картинки и для замечаний.</summary>
+        private static IFile PickPageFile(IList<IFile> files, string fileName, out bool isPdf)
+        {
+            var xps = PickByName(files, fileName, XpsExtensions);
+            if (xps != null)
+            {
+                isPdf = false;
+                return xps;
+            }
+            var pdf = PickByName(files, fileName, PdfExtensions);
+            isPdf = pdf != null;
+            return pdf;
+        }
+
+        private static PilotToolException NoPageFile(IList<IFile> files, string fileName)
+        {
+            if (files.Count == 0)
+                return new PilotToolException("У документа нет файлов.", "no-files");
+            if (!string.IsNullOrWhiteSpace(fileName) && files.Any(f => f.Name.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) >= 0))
+                return new PilotToolException("Файл «" + fileName + "» не PDF и не XPS: страницы и замечания работают только с этими форматами (есть: " + string.Join(", ", files.Take(10).Select(f => f.Name)) + ").", "not-pdf-xps");
+            return new PilotToolException("У документа нет PDF или XPS файла" + (string.IsNullOrWhiteSpace(fileName) ? "" : " с именем «" + fileName + "»") + " (есть: " + string.Join(", ", files.Take(10).Select(f => f.Name)) +
+                                          "). Страницы и замечания работают только с PDF и XPS: другие форматы (docx и т. п.) не поддержаны, нужна PDF- или XPS-копия.", "not-pdf-xps");
+        }
+
         private async Task<byte[]> DownloadFileAsync(IFile file, CancellationToken cancellation)
         {
-            if (file.Size > MaxXpsBytes)
-                throw new PilotToolException("Файл «" + file.Name + "» больше " + MaxXpsBytes / 1048576 + " МБ: страница не строится.");
+            if (file.Size > MaxPageFileBytes)
+                throw new PilotToolException("Файл «" + file.Name + "» больше " + MaxPageFileBytes / 1048576 + " МБ: страница не строится.");
             using (var memory = new MemoryStream((int)Math.Min(file.Size, int.MaxValue)))
             {
                 await StreamFileAsync(file, (buffer, count) =>
@@ -61,26 +109,28 @@ namespace PilotIntelligentChat.Plugin.Pilot
             }
         }
 
-        private async Task<XpsFile> LoadXpsAsync(IDataObject document, string fileName, CancellationToken cancellation)
+        private async Task<PageFile> LoadPageFileAsync(IDataObject document, string fileName, CancellationToken cancellation)
         {
             RequireFiles();
             var files = await OnUi(() => document.Files.ToList()).ConfigureAwait(false);
-            var picked = PickByName(files, fileName, XpsExtensions);
+            var picked = PickPageFile(files, fileName, out var isPdf);
             if (picked == null)
-                throw new PilotToolException("У документа нет XPS-файла" + (files.Count > 0 ? " (есть: " + string.Join(", ", files.Take(10).Select(f => f.Name)) + ")" : "") +
-                                             ". Замечания рисуются только на XPS, а страницу PDF можно посмотреть через get_page_image.");
-            return new XpsFile { File = picked, Bytes = await DownloadFileAsync(picked, cancellation).ConfigureAwait(false) };
+                throw NoPageFile(files, fileName);
+            var documentName = await OnUi(() => document.DisplayName).ConfigureAwait(false);
+            var file = new PageFile { File = picked, IsPdf = isPdf, Bytes = await DownloadFileAsync(picked, cancellation).ConfigureAwait(false) };
+            file.Sizes = PageSizes(file, documentName);
+            return file;
         }
 
-        private static List<XpsPageSize> PageSizes(XpsFile xps, string documentName)
+        private static List<XpsPageSize> PageSizes(PageFile file, string documentName)
         {
             try
             {
-                return XpsGeometry.Pages(xps.Bytes);
+                return file.IsPdf ? PdfSupport.Pages(file.Bytes) : XpsGeometry.Pages(file.Bytes);
             }
             catch (InvalidDataException ex)
             {
-                throw new PilotToolException("«" + documentName + "» (" + xps.File.Name + "): " + ex.Message);
+                throw new PilotToolException("«" + documentName + "» (" + file.File.Name + "): " + ex.Message);
             }
         }
 
@@ -91,14 +141,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var document = await LoadOneAsync(documentId).ConfigureAwait(false);
             var name = await OnUi(() => document.DisplayName).ConfigureAwait(false);
 
-            // XPS предпочтительнее: на нём можно рисовать замечания. PDF берётся, если XPS нет или файл назван явно.
+            // Тот же выбор файла, что и у add_remarks (XPS, иначе PDF): пиксели картинки и замечания считаются по одному файлу.
             RequireFiles();
             var files = await OnUi(() => document.Files.ToList()).ConfigureAwait(false);
-            var pdf = PickByName(files, fileName, ".pdf");
-            if (pdf != null && (PickByName(files, fileName, XpsExtensions) == null))
-                return await GetPdfPageImageAsync(pdf, name, page, scale, cancellation).ConfigureAwait(false);
+            var picked = PickPageFile(files, fileName, out var isPdf);
+            if (picked == null)
+                throw NoPageFile(files, fileName);
+            if (isPdf)
+                return await GetPdfPageImageAsync(picked, name, page, scale, cancellation).ConfigureAwait(false);
 
-            var xps = await LoadXpsAsync(document, fileName, cancellation).ConfigureAwait(false);
+            var xps = new PageFile { File = picked, Bytes = await DownloadFileAsync(picked, cancellation).ConfigureAwait(false) };
             var sizes = PageSizes(xps, name);
             if (page > sizes.Count)
                 throw new PilotToolException("В «" + xps.File.Name + "» страниц: " + sizes.Count + ", запрошена " + page + ".");
@@ -173,6 +225,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
         public async Task<PilotTable> GetRemarksAsync(Guid[] ids, bool withGeometry, CancellationToken cancellation)
         {
             var documents = await LoadManyAsync(ids).ConfigureAwait(false);
+            RequireSomeLoaded(ids, documents);
             var folderTypeId = await OnUi(() => _repository.GetType(RemarksFolderType)?.Id ?? -1).ConfigureAwait(false);
             if (folderTypeId < 0)
                 throw new PilotToolException("В этой базе нет типа " + RemarksFolderType + ": замечаний нет.");
@@ -216,11 +269,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     try
                     {
                         var document = documents[id];
-                        heights[id] = PageSizes(await LoadXpsAsync(document, null, cancellation).ConfigureAwait(false), id.ToString());
+                        heights[id] = (await LoadPageFileAsync(document, null, cancellation).ConfigureAwait(false)).Sizes;
                     }
                     catch (PilotToolException)
                     {
-                        // у документа нет XPS: границ не будет, остальное читается
+                        // у документа нет XPS или PDF: границ не будет, остальное читается
                     }
                 }
             }
@@ -315,6 +368,36 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public int FolderTypeId;
         }
 
+        private static List<XpsTextBlock> FindOnPages(PageFile file, string phrase)
+        {
+            try
+            {
+                return file.Find(phrase);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new PilotToolException("«" + file.File.Name + "»: " + ex.Message);
+            }
+        }
+
+        /// <summary>Страницы PDF с поворотом (/Rotate) не поддержаны: как клиент кладёт замечания на повёрнутую страницу, не проверено.</summary>
+        private static void RequireNotRotated(PageFile file, RemarkItem item)
+        {
+            var pages = item.Shapes.Select(s => s.Page).Concat(item.Page > 0 ? new[] { item.Page } : new int[0]).Distinct();
+            foreach (var number in pages)
+                if (number >= 1 && number <= file.Sizes.Count && file.Sizes[number - 1].Rotated)
+                    throw new PilotToolException("страница " + number + " в «" + file.File.Name + "» повёрнута (/Rotate): замечания на повёрнутые страницы PDF не рисуются. Поверни страницу в исходнике или возьми XPS-копию", "page-rotated");
+        }
+
+        private static string NotFoundMessage(PageFile file, RemarkItem item)
+        {
+            var where = item.Page > 0 ? " на странице " + item.Page : "";
+            if (file.Blocks().Count == 0)
+                return "в «" + file.File.Name + "» нет текстового слоя" + (file.IsPdf ? " (скан, фото или чертёж" + (file.Sizes.Any(p => p.Rotated) ? ", либо страницы повёрнуты" : "") + ")" : "") +
+                       ": фразу не найти, обводи нужное фигурами shapes по картинке get_page_image";
+            return "текст «" + Short(item.Find, 40) + "» не найден" + where + " в «" + file.File.Name + "»: ищи точно как написано в документе (doc_text), по одной строке и без переноса";
+        }
+
         public async Task<WritePlan> PlanAddRemarksAsync(RemarkRequest request, CancellationToken cancellation)
         {
             RequireModifier();
@@ -352,21 +435,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 }
 
                 var name = await OnUi(() => document.DisplayName).ConfigureAwait(false);
-                XpsFile xps;
-                List<XpsPage> pages;
-                List<XpsPageSize> sizes;
-                try
-                {
-                    xps = await LoadXpsAsync(document, null, cancellation).ConfigureAwait(false);
-                    sizes = PageSizes(xps, name);
-                    pages = XpsPackage.Pages(xps.Bytes);
-                }
-                catch (Exception ex) when (ex is PilotToolException || ex is InvalidDataException)
-                {
-                    problems.Add(Quote(Short(name, 40)) + ": " + ex.Message);
-                    continue;
-                }
-
                 var snapshot = await OnUi(() => document.ActualFileSnapshot?.Created).ConfigureAwait(false);
                 if (snapshot == null)
                 {
@@ -392,7 +460,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 if (isNewFolder)
                     folderId = newFolders.TryGetValue(document.Id, out var made) ? made : newFolders[document.Id] = Guid.NewGuid();
 
-                List<XpsTextBlock> blocks = null;
+                // Файл страниц (XPS, иначе PDF; или тот, что назван в file) скачивается один раз на документ и имя.
+                var pageFiles = new Dictionary<string, PageFile>(StringComparer.OrdinalIgnoreCase);
                 var firstOfDocument = true;
                 foreach (var item in group)
                 {
@@ -404,14 +473,19 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         if (type == null || string.IsNullOrEmpty(type.Name))
                             throw new PilotToolException("Тип замечания «" + typeName + "» не найден в базе. Типы замечаний ищи через list_types.");
 
+                        var pageKey = item.File ?? "";
+                        if (!pageFiles.TryGetValue(pageKey, out var pageFile))
+                            pageFiles[pageKey] = pageFile = await LoadPageFileAsync(document, item.File, cancellation).ConfigureAwait(false);
+                        var sizes = pageFile.Sizes;
+
                         var markups = new List<AsconMarkup>();
                         var parts = new List<string>();
+                        RequireNotRotated(pageFile, item);
                         if (!string.IsNullOrWhiteSpace(item.Find))
                         {
-                            blocks = blocks ?? XpsText.Blocks(pages);
-                            var hits = XpsText.Find(blocks, item.Find).Where(b => item.Page <= 0 || b.Page == item.Page).ToList();
+                            var hits = FindOnPages(pageFile, item.Find).Where(b => item.Page <= 0 || b.Page == item.Page).ToList();
                             if (hits.Count == 0)
-                                throw new PilotToolException("текст «" + Short(item.Find, 40) + "» не найден" + (item.Page > 0 ? " на странице " + item.Page : "") + ": ищи точно как написано в документе (doc_text)");
+                                throw new PilotToolException(NotFoundMessage(pageFile, item), "find-not-found");
                             if (item.Occurrence >= hits.Count)
                                 throw new PilotToolException("вхождения №" + item.Occurrence + " нет: найдено " + hits.Count);
                             var hit = hits[item.Occurrence];
@@ -442,7 +516,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         });
                         firstOfDocument = false;
                     }
-                    catch (Exception ex) when (ex is PilotToolException || ex is ArgumentException)
+                    catch (Exception ex) when (ex is PilotToolException || ex is ArgumentException || ex is InvalidDataException)
                     {
                         problems.Add(label + ": " + ex.Message);
                     }

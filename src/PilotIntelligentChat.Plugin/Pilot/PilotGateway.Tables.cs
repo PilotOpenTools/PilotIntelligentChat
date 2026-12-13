@@ -293,24 +293,13 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var builder = await OnUi(() => BuildQuery(query)).ConfigureAwait(false);
 
             // Поиск сначала отвечает из локального кэша, затем сервером: ждём ответ сервера, иначе берём последний локальный.
-            ISearchResult remote = null, local = null;
-            var timeout = TimeSpan.FromSeconds(query.Max > 300 ? 40 : 20);
-            var finished = await ObservableWait.RunAsync<ISearchResult>(_ui, () => _search.Search2(builder), r =>
-            {
-                if (r == null)
-                    return false;
-                if (r.Kind == SearchResultKind.Remote)
-                {
-                    remote = r;
-                    return true;
-                }
-                local = r;
-                return false;
-            }, timeout).ConfigureAwait(false);
-
-            var chosen = remote ?? local;
+            var timeout = TimeSpan.FromSeconds(SearchTimeout.TotalSeconds * (query.Max > 300 ? 2 : 1));
+            var outcome = await RunSearchAsync(builder, timeout).ConfigureAwait(false);
+            var chosen = outcome.Remote ?? outcome.Local;
             if (chosen == null)
-                throw new PilotToolException(finished ? "Поиск завершился без результата" : "Pilot не ответил на поиск за " + (int)timeout.TotalSeconds + " с");
+                throw new PilotToolException(outcome.Finished
+                    ? "Поиск завершился без результата"
+                    : "Pilot не ответил на поиск за " + (int)timeout.TotalSeconds + " с (нет ответа даже из локального кэша клиента). Объекты можно найти иначе: get_client_context (что выбрано у пользователя), get_children и get_path от корня.", "search-timeout");
 
             var ids = chosen.Result.Take(query.Max).ToArray();
             var notes = new List<string>();
@@ -320,6 +309,40 @@ namespace PilotIntelligentChat.Plugin.Pilot
             var table = await ToTableAsync(ids, loaded, projection, null, notes).ConfigureAwait(false);
             table.Total = chosen.Total;
             return table;
+        }
+
+        private sealed class SearchOutcome
+        {
+            public ISearchResult Remote;
+            public ISearchResult Local;
+            public bool Finished;
+        }
+
+        /// <summary>
+        /// Поиск Search2 с запасным Search: если новый метод молчит дольше PilotTimeouts.SearchFallbackAfter или бросает исключение, рядом идёт старый.
+        /// Какой путь ответил, пишется в журнал, когда он не основной.
+        /// </summary>
+        private async Task<SearchOutcome> RunSearchAsync(IQueryBuilder builder, TimeSpan timeout)
+        {
+            var outcome = new SearchOutcome();
+#pragma warning disable CS0618 // Search в SDK 26.20 помечен устаревшим, но это единственный запасной путь, если Search2 не отвечает
+            var result = await ObservableWait.RunWithFallbackAsync<ISearchResult>(_ui, () => _search.Search2(builder), () => _search.Search(builder), r =>
+            {
+                if (r == null)
+                    return false;
+                if (r.Kind == SearchResultKind.Remote)
+                {
+                    outcome.Remote = r;
+                    return true;
+                }
+                outcome.Local = r;
+                return false;
+            }, PilotTimeouts.SearchFallbackAfter, timeout).ConfigureAwait(false);
+#pragma warning restore CS0618
+            outcome.Finished = result.Done;
+            if (result.Path != "primary" || result.PrimaryError != null || result.Ms >= 3000)
+                _log?.Invoke("pilot-search", new { path = result.Path, remote = outcome.Remote != null, local = outcome.Local != null, ms = result.Ms, primaryError = result.PrimaryError, fallbackError = result.FallbackError });
+            return outcome;
         }
 
         private static DateTime Utc(DateTime value) => value.Kind == DateTimeKind.Utc ? value : value.ToUniversalTime();

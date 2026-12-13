@@ -5,12 +5,15 @@ using System.Linq;
 
 namespace PilotIntelligentChat.Core.Documents
 {
-    /// <summary>Размер страницы XPS в единицах WPF (1/96 дюйма): так же считает рендер страницы и так же задаются координаты замечаний.</summary>
+    /// <summary>Размер страницы XPS или PDF в единицах WPF (1/96 дюйма): так же считает рендер страницы и так же задаются координаты замечаний.</summary>
     public sealed class XpsPageSize
     {
         public int Number { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
+
+        /// <summary>У страницы PDF задан поворот (/Rotate): как клиент кладёт на неё замечания, не проверено, поэтому они не рисуются.</summary>
+        public bool Rotated { get; set; }
     }
 
     /// <summary>Размеры страниц XPS без WPF: из атрибутов Width и Height корня FixedPage.</summary>

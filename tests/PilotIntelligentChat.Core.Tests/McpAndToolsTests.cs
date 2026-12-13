@@ -202,7 +202,8 @@ namespace PilotIntelligentChat.Core.Tests
             var breakdown = "самые крупные: " + biggest + "; " + string.Join(", ", groups.Select(g => g + "=" + Size(readWrite, x => x == g)));
 
             Assert.True(read < 22000, "Описание инструментов чтения (группы по умолчанию) выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
-            Assert.True(usual < 35000, "Описание инструментов включённых по умолчанию групп выросло до " + usual + " символов: это токены каждого запроса. По группам: " + breakdown);
+            // 35200: add_remarks рисует и на PDF (описание стало длиннее на параметр file и пояснение «только PDF и XPS»).
+            Assert.True(usual < 35200, "Описание инструментов включённых по умолчанию групп выросло до " + usual + " символов: это токены каждого запроса. По группам: " + breakdown);
             Assert.True(all < 42000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
             foreach (var group in groups)
             {

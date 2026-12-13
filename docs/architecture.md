@@ -73,7 +73,7 @@ Pilot client (процесс клиента, общий AppDomain)
 - Прокси берётся из системных настроек с учётными данными по умолчанию, TLS 1.2 включается добавочно, если он выключен в процессе клиента.
 - Своих зависимостей нет, кроме Newtonsoft.Json клиента: `HttpClient` и Newtonsoft. Библиотеки Microsoft.Extensions.AI и ModelContextProtocol 2.x в общий AppDomain клиента намеренно не тянутся из-за риска конфликтов версий (System.Text.Json, System.Memory).
 
-Родные протоколы Anthropic и Gemini в версии 0.2.0 не реализованы: их можно использовать через шлюз с OpenAI-совместимым API.
+Родные протоколы Anthropic и Gemini в версии 0.3.0 не реализованы: их можно использовать через шлюз с OpenAI-совместимым API.
 
 ## Внешние движки (необязательно)
 
@@ -95,7 +95,7 @@ Pilot client (процесс клиента, общий AppDomain)
 
 Клиент находит `*.ext2.dll` в папке модулей. В поставке: `PilotIntelligentChat.ext2.dll`, `PilotIntelligentChat.ext2.pdb` и `bridge\` (`nic-bridge.exe`, его `.config` и Newtonsoft.Json.dll). Библиотеки SDK Pilot и Newtonsoft.Json клиента в папку не копируются (`ExcludeAssets=runtime`): клиент грузит свои.
 
-## Известные ограничения версии 0.2.0
+## Известные ограничения версии 0.3.0
 
 - Инструменты Pilot перечислены в [tools.md](tools.md). `doc_text` читает txt, csv, json, xml, html, docx, pptx, xlsx и xps; разбора PDF нет.
 - В SDK 26.20 нет административного API (типы, пользователи, автоматизации): модуль только читает типы.

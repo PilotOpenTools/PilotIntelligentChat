@@ -132,11 +132,17 @@ namespace PilotIntelligentChat.Core.Documents
         /// Все вхождения фразы без учёта регистра в порядке чтения. Ищется по тексту строк с теми же пробелами между кусками, что видит модель в doc_text,
         /// поэтому фраза находится и внутри куска, и на стыке соседних кусков строки.
         /// </summary>
-        public static List<XpsTextBlock> Find(IList<XpsTextBlock> blocks, string phrase)
+        public static List<XpsTextBlock> Find(IList<XpsTextBlock> blocks, string phrase) => Find(blocks, phrase, 0);
+
+        /// <summary>
+        /// То же, но строка рвётся на колонки там, где между соседними кусками зазор больше <paramref name="columnGapEm"/> размеров шрифта:
+        /// так doc_text для PDF ставит табуляцию между колонками, и фраза не должна склеиваться через колонки. 0: строки не рвутся.
+        /// </summary>
+        public static List<XpsTextBlock> Find(IList<XpsTextBlock> blocks, string phrase, double columnGapEm)
         {
             if (string.IsNullOrEmpty(phrase))
                 throw new ArgumentException("Фраза для поиска пуста.", nameof(phrase));
-            return FindInLines(blocks, phrase);
+            return FindInLines(blocks, phrase, columnGapEm);
         }
 
         private static double OffsetIn(XpsTextBlock block, int count)
@@ -146,10 +152,10 @@ namespace PilotIntelligentChat.Core.Documents
             return count * block.Width / Math.Max(block.Text.Length, 1);
         }
 
-        private static List<XpsTextBlock> FindInLines(IList<XpsTextBlock> blocks, string phrase)
+        private static List<XpsTextBlock> FindInLines(IList<XpsTextBlock> blocks, string phrase, double columnGapEm)
         {
             var found = new List<XpsTextBlock>();
-            foreach (var line in Lines(blocks))
+            foreach (var line in Lines(blocks).SelectMany(l => Columns(l, columnGapEm)))
             {
                 var text = new System.Text.StringBuilder();
                 var starts = new int[line.Count];
@@ -183,6 +189,27 @@ namespace PilotIntelligentChat.Core.Documents
                 }
             }
             return found;
+        }
+
+        private static IEnumerable<List<XpsTextBlock>> Columns(List<XpsTextBlock> line, double columnGapEm)
+        {
+            if (columnGapEm <= 0 || line.Count < 2)
+            {
+                yield return line;
+                yield break;
+            }
+            var column = new List<XpsTextBlock> { line[0] };
+            for (var i = 1; i < line.Count; i++)
+            {
+                var gap = line[i].X - (line[i - 1].X + line[i - 1].Width);
+                if (gap > Math.Max(line[i - 1].FontSize, line[i].FontSize) * columnGapEm)
+                {
+                    yield return column;
+                    column = new List<XpsTextBlock>();
+                }
+                column.Add(line[i]);
+            }
+            yield return column;
         }
 
         private static int BlockAt(int[] starts, int position)

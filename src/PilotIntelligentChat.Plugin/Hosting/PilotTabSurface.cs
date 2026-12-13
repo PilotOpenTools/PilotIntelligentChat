@@ -27,6 +27,13 @@ namespace PilotIntelligentChat.Plugin.Hosting
 
         public void Activate(string title) => _tabs.ActivateTabPage(title);
 
+        /// <summary>Закрывает вкладку чата, если она открыта (при пересоздании чата после смены подключения клиента).</summary>
+        public void TryClose(string title)
+        {
+            if (IsOpen(title))
+                _tabs.CloseTabPage(title);
+        }
+
         public void Open(string title, FrameworkElement view)
         {
             View = view;

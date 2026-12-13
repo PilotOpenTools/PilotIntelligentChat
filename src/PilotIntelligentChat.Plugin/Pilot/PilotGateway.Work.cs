@@ -593,22 +593,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return qb;
                 }).ConfigureAwait(false);
 
-                ISearchResult remote = null, local = null;
-                await ObservableWait.RunAsync<ISearchResult>(_ui, () => _search.Search2(builder), r =>
-                {
-                    if (r == null)
-                        return false;
-                    if (r.Kind == SearchResultKind.Remote)
-                    {
-                        remote = r;
-                        return true;
-                    }
-                    local = r;
-                    return false;
-                }, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                var chosen = remote ?? local;
+                var outcome = await RunSearchAsync(builder, SearchTimeout).ConfigureAwait(false);
+                var chosen = outcome.Remote ?? outcome.Local;
                 if (chosen == null)
-                    throw new PilotToolException("Pilot не ответил на поиск заданий");
+                    throw new PilotToolException("Pilot не ответил на поиск заданий за " + (int)SearchTimeout.TotalSeconds + " с", "search-timeout");
                 ids = chosen.Result.Take(raw).ToList();
                 total = chosen.Total;
                 if (chosen.Kind == SearchResultKind.Local)

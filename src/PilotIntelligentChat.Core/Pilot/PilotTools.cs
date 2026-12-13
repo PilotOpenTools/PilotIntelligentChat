@@ -89,12 +89,32 @@ namespace PilotIntelligentChat.Core.Pilot
             }
             catch (PilotToolException ex)
             {
+                LogToolError(name, ex.Code ?? "refused", ex.Message);
                 return McpToolResult.Error(ex.Message);
             }
             catch (ToolFailure ex)
             {
+                LogToolError(name, "tool-failure", ex.Message);
                 return McpToolResult.Error(ex.Message);
             }
+            catch (Exception ex) when (!(ex is OperationCanceledException) && LogToolError(name, ex.GetType().Name, ex.Message))
+            {
+                throw; // фильтр только пишет в журнал, исключение уходит выше как раньше
+            }
+        }
+
+        private const int LoggedErrorChars = 200;
+
+        /// <summary>
+        /// Причина отказа инструмента в журнал чата: имя инструмента, короткий код и первые знаки текста ошибки. Текст ошибки пишет сам модуль
+        /// (без аргументов вызова и без данных объектов), поэтому он безопасен для журнала; общий журнал хранит только «error: true» без причины.
+        /// Возвращает false, чтобы годиться в фильтр исключения.
+        /// </summary>
+        private bool LogToolError(string tool, string code, string message)
+        {
+            var text = (message ?? "").Replace("\r", " ").Replace("\n", " ");
+            _log?.Invoke("tool-error", new { tool, code, message = text.Length > LoggedErrorChars ? text.Substring(0, LoggedErrorChars) + "…" : text });
+            return false;
         }
 
         private sealed class ToolEntry
