@@ -52,7 +52,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 Id = target.Id,
                 Name = target.DisplayName,
                 Type = target.Type?.Name,
-                Version = context.SelectedVersion.Year > 1 ? context.SelectedVersion.ToString("s") : null,
+                Version = context.SelectedVersion.Year > 1 ? PilotTime.Iso(context.SelectedVersion) : null,
                 Loaded = context.IsDocumentLoaded,
                 CapturedAt = DateTime.Now.ToString("HH:mm:ss"),
             };

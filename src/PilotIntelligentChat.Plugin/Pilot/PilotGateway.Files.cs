@@ -50,7 +50,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         continue;
                     }
                     foreach (var file in o.Files)
-                        table.Rows.Add(new object[] { id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", file.Modified.ToString("s") });
+                        table.Rows.Add(new object[] { id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "", PilotTime.Iso(file.Modified) });
                 }
                 table.Total = table.Rows.Count;
                 if (missing > 0)

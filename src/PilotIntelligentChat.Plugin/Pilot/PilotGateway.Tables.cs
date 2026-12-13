@@ -200,9 +200,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 case "typeTitle": return o.Type?.Title;
                 case "parentId": return o.ParentId == Guid.Empty ? null : o.ParentId.ToString();
                 case "path": return PathOf(o, ancestors);
-                case "created": return o.Created.ToString("s");
+                case "created": return PilotTime.Iso(o.Created);
                 case "creator": return o.Creator?.DisplayName;
-                case "modified": return o.ModifiedDate?.ToString("s");
+                case "modified": return PilotTime.Iso(o.ModifiedDate);
                 case "modifiedBy": return o.ModifiedBy?.DisplayName;
                 case "state": return StateOf(o, lookups);
                 case "children": return (long)o.Children.Count;
@@ -720,7 +720,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 foreach (var item in sorted.Take(max))
                     table.Rows.Add(new object[]
                     {
-                        item.Created.ToString("s"), item.ObjectId.ToString(), item.Object?.DisplayName,
+                        PilotTime.Iso(item.Created), item.ObjectId.ToString(), item.Object?.DisplayName,
                         _repository.GetPerson(item.CreatorId)?.DisplayName, item.Reason,
                     });
                 if (sorted.Count == 0)
@@ -744,7 +744,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return unit?.Title ?? "#" + unitId.ToString(CultureInfo.InvariantCulture);
                 }
 
-                object Until(DateTime value) => value.Year >= 3000 || value == default(DateTime) ? null : value.ToString("s");
+                object Until(DateTime value) => value.Year >= 3000 || value == default(DateTime) ? null : PilotTime.Iso(value);
 
                 foreach (var record in obj.Access2)
                 {
@@ -779,7 +779,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     table.Rows.Add(new object[]
                     {
                         r.Name, r.Kind, r.TargetId.ToString(), found ? target.DisplayName : null, found ? target.Type?.Name : null,
-                        r.Version == default(DateTime) ? null : r.Version.ToString("s"),
+                        r.Version == default(DateTime) ? null : PilotTime.Iso(r.Version),
                     });
                 }
                 return table;

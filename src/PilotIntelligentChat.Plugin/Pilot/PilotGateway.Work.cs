@@ -643,7 +643,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     table.Rows.Add(new object[]
                     {
                         o.Id.ToString(), o.Type.Name, o.DisplayName, stateText, Positions(o, SystemTaskAttributes.INITIATOR_POSITION), Positions(o, SystemTaskAttributes.EXECUTOR_POSITION),
-                        o.Created.ToLocalTime().ToString("s"), deadline?.ToString("s"), (long)o.Relations.Count(r => r.Type == ObjectRelationType.TaskAttachments), o.ParentId == Guid.Empty ? null : o.ParentId.ToString(),
+                        PilotTime.Iso(o.Created), PilotTime.Iso(deadline), (long)o.Relations.Count(r => r.Type == ObjectRelationType.TaskAttachments), o.ParentId == Guid.Empty ? null : o.ParentId.ToString(),
                     });
                     if (table.Rows.Count >= query.Max)
                         break;
@@ -995,8 +995,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     table.Rows.Add(new object[]
                     {
                         chat.Id.ToString(), name, ChatKindName(chat.Type), list == null ? null : MembersText(list, me),
-                        last == null ? null : Short(CurrentText(last, out _), 80), last == null ? null : (last.ServerDateUtc ?? last.ClientDateUtc).ToLocalTime().ToString("s"),
-                        (long)info.UnreadMessagesNumber, objects.Count == 0 ? null : string.Join(", ", objects), chat.CreationDateUtc.ToLocalTime().ToString("s"),
+                        last == null ? null : Short(CurrentText(last, out _), 80), last == null ? null : PilotTime.Iso(last.ServerDateUtc ?? last.ClientDateUtc),
+                        (long)info.UnreadMessagesNumber, objects.Count == 0 ? null : string.Join(", ", objects), PilotTime.Iso(chat.CreationDateUtc),
                     });
                 }
                 if (infos.Count >= MaxChatsLoaded)
@@ -1117,7 +1117,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     }
                     table.Rows.Add(new object[]
                     {
-                        m.Id.ToString(), m.ChatId.ToString(), x.Key, (m.ServerDateUtc ?? m.ClientDateUtc).ToLocalTime().ToString("s"), PersonLabel(m.CreatorId), m.Type.ToString(),
+                        m.Id.ToString(), m.ChatId.ToString(), x.Key, PilotTime.Iso(m.ServerDateUtc ?? m.ClientDateUtc), PersonLabel(m.CreatorId), m.Type.ToString(),
                         Short(x.Text, 2000), x.Edited ? (object)true : null, m.RelatedMessageId?.ToString(), attachments.Count == 0 ? null : string.Join(", ", attachments),
                     });
                 }

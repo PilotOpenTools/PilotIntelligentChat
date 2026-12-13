@@ -327,7 +327,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     result.Rows.Add(new object[]
                     {
                         r.RemarkId.ToString(), r.DocumentId.ToString(), document.DisplayName, remark.Type?.Name, text,
-                        remark.Creator?.DisplayName, remark.Created.ToString("s"), format,
+                        remark.Creator?.DisplayName, PilotTime.Iso(remark.Created), format,
                         string.Join(",", pages), string.Join("; ", shapes), current,
                     });
                 }
