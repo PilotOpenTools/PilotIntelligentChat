@@ -10,3 +10,6 @@ TestResults/
 
 # Файлы релиза, их собирает tools/pack-release.ps1
 artifacts/
+
+# Сайт документации (docfx), собирается workflow Docs
+_site/

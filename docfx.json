@@ -1,0 +1,21 @@
+{
+  "build": {
+    "content": [
+      { "src": "docs", "files": ["*.md", "toc.yml", "spike/*.md"] },
+      { "files": ["CHANGELOG.md", "RELEASING.md"] }
+    ],
+    "resource": [
+      { "src": "docs", "files": ["images/banner.png", "images/icon.png"] }
+    ],
+    "output": "_site",
+    "globalMetadata": {
+      "_appTitle": "PilotIntelligentChat",
+      "_appFooter": "PilotIntelligentChat распространяется по лицензии Apache-2.0. Не связан с компанией АСКОН.",
+      "_appLogoPath": "images/icon.png",
+      "_appFaviconPath": "images/icon.png",
+      "_lang": "ru",
+      "_enableSearch": true
+    },
+    "template": ["default", "modern", "docs/templates/site"]
+  }
+}
