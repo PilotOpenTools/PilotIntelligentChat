@@ -88,7 +88,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(links), EditLinksAsync);
 
             yield return WriteTool(g, "request_signatures",
-                "Запросить подпись на файл актуальной версии документов (ids или set) у должности who (название или id). Одна карточка.",
+                "Запросить подпись на файл актуальной версии документов (ids или set) у должности who (название или id), роль role; cancel=true отзывает неподписанные запросы (who, role сужают). Одна карточка. Смотреть: get_signatures.",
                 Schema(new JObject
                 {
                     ["ids"] = StrList("GUID документов"),
@@ -96,8 +96,9 @@ namespace PilotIntelligentChat.Core.Pilot
                     ["who"] = Str("Должность подписанта: название или id"),
                     ["role"] = Str("Роль: Согласующий, Утверждающий…"),
                     ["file"] = Str("Имя файла, по умолчанию первый"),
+                    ["cancel"] = Flag("Отозвать неподписанные запросы"),
                     ["dryRun"] = Flag("Только показать, что будет"),
-                }, "who", "role"), RequestSignaturesAsync);
+                }), RequestSignaturesAsync);
         }
 
         private async Task<McpToolResult> BulkEditAsync(JObject args, CancellationToken ct)
@@ -303,12 +304,14 @@ namespace PilotIntelligentChat.Core.Pilot
 
         private async Task<McpToolResult> RequestSignaturesAsync(JObject args, CancellationToken ct)
         {
+            var cancel = Bool(args, "cancel", false);
             var request = new SignatureRequestRequest
             {
                 Ids = ObjectIds(args, MaxBulkObjects),
-                Who = Required(args, "who"),
-                Role = Required(args, "role"),
+                Who = cancel ? Optional(args, "who") : Required(args, "who"),
+                Role = cancel ? Optional(args, "role") : Required(args, "role"),
                 File = Optional(args, "file"),
+                Cancel = cancel,
             };
             return await WriteAsync(() => _gateway.PlanRequestSignaturesAsync(request, ct), "request_signatures", ct, Bool(args, "dryRun", false)).ConfigureAwait(false);
         }

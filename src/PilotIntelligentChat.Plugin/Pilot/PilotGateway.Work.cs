@@ -392,6 +392,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public string Name;
             public string FileName;
             public Guid FileId;
+
+            /// <summary>Отзыв: запросы, которые убираем у файла (id подписей).</summary>
+            public readonly List<Guid> SignatureIds = new List<Guid>();
+            public readonly List<string> Labels = new List<string>();
         }
 
         private sealed class SignaturePlan
@@ -399,12 +403,66 @@ namespace PilotIntelligentChat.Plugin.Pilot
             public readonly List<SignatureItem> Items = new List<SignatureItem>();
             public int PositionId;
             public string Role;
+            public bool Cancel;
+        }
+
+        /// <summary>Подпись уже поставлена (в запросе есть значение подписи): такой запрос отзывать нельзя.</summary>
+#pragma warning disable CS0618
+        private static bool IsSigned(ISignature signature) => !string.IsNullOrEmpty(signature.Sign);
+#pragma warning restore CS0618
+
+        /// <summary>Запросы подписи и подписи на файлах актуальной версии: по строке на запрос.</summary>
+        public async Task<PilotTable> GetSignaturesAsync(Guid[] ids, CancellationToken cancellation)
+        {
+            var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
+            RequireSomeLoaded(ids, loaded);
+            return await OnUi(() =>
+            {
+                var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "file", "signatureId", "position", "role", "requestedSigner", "signed" } };
+                var missing = 0;
+                var withoutFiles = 0;
+                foreach (var id in ids)
+                {
+                    if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
+                    {
+                        missing++;
+                        continue;
+                    }
+                    var files = o.ActualFileSnapshot?.Files;
+                    if (files == null || files.Count == 0)
+                    {
+                        withoutFiles++;
+                        continue;
+                    }
+                    foreach (var file in files)
+#pragma warning disable CS0618
+                        foreach (var signature in file.Signatures)
+                            table.Rows.Add(new object[]
+                            {
+                                id.ToString(), o.DisplayName, file.Id.ToString(), file.Name, signature.Id.ToString(), PositionLabel(signature.PositionId),
+                                signature.Role, signature.RequestedSigner, IsSigned(signature),
+                            });
+#pragma warning restore CS0618
+                }
+                table.Total = table.Rows.Count;
+                var notes = new List<string>();
+                if (missing > 0)
+                    notes.Add("Не загрузились или недоступны: " + missing + " из " + ids.Length + " объектов");
+                if (withoutFiles > 0)
+                    notes.Add("Без файлов: " + withoutFiles);
+                if (table.Rows.Count == 0 && missing == 0)
+                    notes.Add("Запросов подписи на файлах актуальной версии нет");
+                table.Note = notes.Count == 0 ? null : string.Join(". ", notes);
+                return table;
+            }).ConfigureAwait(false);
         }
 
         public async Task<WritePlan> PlanRequestSignaturesAsync(SignatureRequestRequest request, CancellationToken cancellation)
         {
             RequireModifier();
             var loaded = await LoadManyAsync(request.Ids).ConfigureAwait(false);
+            if (request.Cancel)
+                return await PlanCancelSignaturesAsync(request, loaded).ConfigureAwait(false);
             return await OnUi(() =>
             {
                 var plan = new SignaturePlan { PositionId = ResolvePositionId(request.Who), Role = request.Role.Trim() };
@@ -448,8 +506,123 @@ namespace PilotIntelligentChat.Plugin.Pilot
             }).ConfigureAwait(false);
         }
 
+        /// <summary>Отзыв неподписанных запросов: отбор по должности, роли и файлу; поставленные подписи не трогаем.</summary>
+        private Task<WritePlan> PlanCancelSignaturesAsync(SignatureRequestRequest request, Dictionary<Guid, IDataObject> loaded) => OnUi(() =>
+        {
+            var plan = new SignaturePlan { Cancel = true };
+            int? position = string.IsNullOrWhiteSpace(request.Who) ? (int?)null : ResolvePositionId(request.Who);
+            var role = string.IsNullOrWhiteSpace(request.Role) ? null : request.Role.Trim();
+            var problems = new List<string>();
+            var signed = 0;
+            foreach (var id in request.Ids)
+            {
+                if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
+                {
+                    problems.Add(id + ": не загрузился (нет объекта, доступа или ответа сервера)");
+                    continue;
+                }
+                var files = o.ActualFileSnapshot?.Files;
+                if (files == null || files.Count == 0)
+                {
+                    problems.Add(Quote(o.DisplayName) + ": нет файлов");
+                    continue;
+                }
+                foreach (var file in files.Where(f => string.IsNullOrWhiteSpace(request.File) || string.Equals(f.Name, request.File.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    var item = new SignatureItem { Id = id, Name = o.DisplayName, FileName = file.Name, FileId = file.Id };
+#pragma warning disable CS0618
+                    foreach (var signature in file.Signatures)
+                    {
+                        if (position != null && signature.PositionId != position.Value)
+                            continue;
+                        if (role != null && !string.Equals(signature.Role, role, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (IsSigned(signature))
+                        {
+                            signed++;
+                            continue;
+                        }
+                        item.SignatureIds.Add(signature.Id);
+                        item.Labels.Add(PositionLabel(signature.PositionId) + ", " + signature.Role);
+                    }
+#pragma warning restore CS0618
+                    if (item.SignatureIds.Count > 0)
+                        plan.Items.Add(item);
+                }
+            }
+            RaiseProblems(problems, request.Ids.Length);
+            if (plan.Items.Count == 0)
+                throw new PilotToolException("Отзывать нечего: подходящих неподписанных запросов нет" + (signed > 0 ? " (уже подписано: " + signed + ", подписи не снимаются)" : "") + ". Что запрошено: get_signatures.");
+
+            var total = plan.Items.Sum(i => i.SignatureIds.Count);
+            var lines = new List<string> { "Отозвать неподписанные запросы подписи: " + total + " у документов: " + plan.Items.Select(i => i.Id).Distinct().Count() };
+            if (signed > 0)
+                lines.Add("Уже подписанные не трогаются: " + signed);
+            foreach (var item in plan.Items.Take(ExamplesShown))
+                lines.Add(Quote(Short(item.Name, 40)) + ": файл " + item.FileName + ", " + string.Join("; ", item.Labels.Take(3)) + (item.Labels.Count > 3 ? " и ещё " + (item.Labels.Count - 3) : ""));
+            if (plan.Items.Count > ExamplesShown)
+                lines.Add("…и ещё " + (plan.Items.Count - ExamplesShown));
+            return new WritePlan { Title = Loc.F("Cancel signature requests: {0}", total), Lines = lines.ToArray(), State = plan };
+        });
+
+        private async Task<WriteOutcome> ApplyCancelSignaturesAsync(SignaturePlan plan)
+        {
+            var timer = Stopwatch.StartNew();
+            var results = new Dictionary<Guid, ChunkResult>();
+            var stopped = false;
+            // Документ может встретиться дважды (по строке на файл): собираем запросы по объекту.
+            var byObject = plan.Items.GroupBy(i => i.Id).Select(g => new { Id = g.Key, Name = g.First().Name, Items = g.ToList() }).ToList();
+            foreach (var chunk in Chunks(byObject, WriteChunk))
+            {
+                if (stopped)
+                {
+                    foreach (var item in chunk)
+                        results[item.Id] = new ChunkResult { Result = "skipped", Message = "не выполнено: остановлено после отклонения сервером" };
+                    continue;
+                }
+                await OnUi(() =>
+                {
+                    Modify(m =>
+                    {
+                        foreach (var obj in chunk)
+                        {
+                            var builder = m.EditById(obj.Id);
+                            foreach (var item in obj.Items)
+                            {
+                                var fileId = item.FileId;
+                                var remove = new HashSet<Guid>(item.SignatureIds);
+                                builder.SetSignatures(f => f.Id == fileId).Remove(s => remove.Contains(s.Id));
+                            }
+                        }
+                    });
+                    return 0;
+                }).ConfigureAwait(false);
+
+                var gone = chunk.ToDictionary(o => o.Id, o => new HashSet<Guid>(o.Items.SelectMany(i => i.SignatureIds)));
+                var settled = await WaitSettledAsync(chunk.Select(o => o.Id).ToArray(), o =>
+                {
+                    var files = o.ActualFileSnapshot?.Files;
+                    if (files == null)
+                        return false;
+#pragma warning disable CS0618
+                    return !files.Any(f => f.Signatures.Any(s => gone[o.Id].Contains(s.Id)));
+#pragma warning restore CS0618
+                }).ConfigureAwait(false);
+                foreach (var pair in settled)
+                {
+                    if (pair.Value.Result == "ok" && string.IsNullOrEmpty(pair.Value.Message))
+                        pair.Value.Message = "отозвано запросов: " + gone[pair.Key].Count;
+                    results[pair.Key] = pair.Value;
+                }
+                stopped = settled.Values.Any(r => r.Result == "rejected");
+            }
+            return BulkOutcome(ReportItems(byObject, o => o.Id, o => o.Name), results, timer);
+        }
+
         private async Task<WriteOutcome> ApplyRequestSignaturesAsync(SignaturePlan plan)
         {
+            if (plan.Cancel)
+                return await ApplyCancelSignaturesAsync(plan).ConfigureAwait(false);
             var timer = Stopwatch.StartNew();
             var results = new Dictionary<Guid, ChunkResult>();
             var stopped = false;

@@ -38,11 +38,11 @@ namespace PilotIntelligentChat.Core.Pilot
             var remarks = new JObject
             {
                 ["max"] = Num("До 5000, по умолчанию 1000"),
-                ["geometry"] = Flag("Добавить границы фигур в единицах страницы (скачивает XPS каждого документа, дольше)"),
+                ["geometry"] = Flag("Границы фигур в единицах страницы (качает XPS, дольше)"),
             };
             AddObjectSelectors(remarks);
             yield return ReadTool(g, "get_remarks",
-                "Замечания документов (до " + MaxRemarkDocuments + " документов): тип, текст, автор, дата, страницы, виды фигур. Ответ набором sN, дальше фильтруй и считай через set_view и set_transform.",
+                "Замечания документов (до " + MaxRemarkDocuments + " документов): тип, текст, автор, дата, страницы, виды фигур. Ответ набором sN (set_view, set_transform).",
                 Schema(remarks), GetRemarksAsync);
 
             var shape = new JObject

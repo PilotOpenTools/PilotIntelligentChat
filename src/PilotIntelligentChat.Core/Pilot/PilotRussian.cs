@@ -56,6 +56,7 @@ namespace PilotIntelligentChat.Core.Pilot
             ["Remove links: {0}"] = "Удалить связи: {0}",
             ["Link objects: {0}"] = "Связать объекты: {0}",
             ["Request signatures: {0}"] = "Запросить подписи: {0}",
+            ["Cancel signature requests: {0}"] = "Отозвать запросы подписи: {0}",
             ["Create a task: {0}"] = "Создать задание: {0}",
             ["Create a workflow"] = "Создать процесс",
             ["Create a chat"] = "Создать чат",

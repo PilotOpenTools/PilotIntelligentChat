@@ -36,11 +36,22 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             const string g = PilotToolGroups.Files;
 
-            var list = new JObject { ["name"] = Str("Имя файла: маска (*.pdf, чертеж*) или часть имени; несколько через запятую"), ["max"] = Num("До 5000, по умолчанию 1000") };
+            var list = new JObject
+            {
+                ["name"] = Str("Имя файла: маска (*.pdf, чертеж*) или часть имени; несколько через запятую"),
+                ["max"] = Num("До 5000, по умолчанию 1000"),
+                ["versions"] = Flag("С версиями файлов (version, created, by, reason)"),
+            };
             AddObjectSelectors(list);
             yield return ReadTool(g, "get_files",
                 "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата. Ответ набором sN. Содержимого не читает.",
                 Schema(list), GetFilesAsync);
+
+            var signs = new JObject();
+            AddObjectSelectors(signs);
+            yield return ReadTool(g, "get_signatures",
+                "Запросы подписи и подписи на файлах документов (ids или set): файл, должность, роль, подписано ли. Ответ набором sN.",
+                Schema(signs), GetSignaturesAsync);
 
             var dup = new JObject
             {
@@ -195,10 +206,32 @@ namespace PilotIntelligentChat.Core.Pilot
 
         private async Task<McpToolResult> GetFilesAsync(JObject args, CancellationToken ct)
         {
+            if (Bool(args, "versions", false))
+                return await GetFileVersionsAsync(args, ct).ConfigureAwait(false);
             var files = await FilesOfAsync(args, MaxFileObjects, ct).ConfigureAwait(false);
             var max = Clamp(Int(args, "max", 1000), 1, 5000);
             var table = FilesTable(files.Take(max), files.Count > max ? "Файлов " + files.Count + ", показаны первые " + max + ": сузь name" : null);
             return TableResult(table, "Файлы (" + files.Count + ")");
+        }
+
+        /// <summary>Версии файлов: у каждой время, автор и причина (изменения через чат пишут «ИИ-чат: …»). get_history показывает записи истории, а не версии файлов.</summary>
+        private async Task<McpToolResult> GetFileVersionsAsync(JObject args, CancellationToken ct)
+        {
+            var table = await _gateway.GetFileVersionsAsync(ObjectIds(args, MaxFileObjects), ct).ConfigureAwait(false);
+            var accept = NameFilter(args);
+            var rows = table.Rows.Where(r => r[7] == null || accept(Cells.Text(r[7]))).ToList();
+            var max = Clamp(Int(args, "max", 1000), 1, 5000);
+            var shown = new PilotTable { Columns = table.Columns, Note = rows.Count > max ? "Строк " + rows.Count + ", показаны первые " + max + ": сузь name" : table.Note };
+            foreach (var row in rows.Take(max))
+                shown.Rows.Add(row);
+            shown.Total = rows.Count;
+            return TableResult(shown, "Версии файлов (" + rows.Count + ")");
+        }
+
+        private async Task<McpToolResult> GetSignaturesAsync(JObject args, CancellationToken ct)
+        {
+            var table = await _gateway.GetSignaturesAsync(ObjectIds(args, MaxFileObjects), ct).ConfigureAwait(false);
+            return TableResult(table, "Подписи (" + table.Rows.Count + ")");
         }
 
         private async Task<McpToolResult> FindDuplicatesAsync(JObject args, CancellationToken ct)

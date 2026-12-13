@@ -89,7 +89,7 @@ namespace PilotIntelligentChat.Core.Pilot
             AddObjectSelectors(history);
             history["id"] = Str("GUID объекта");
             yield return ReadTool(g, "get_history",
-                "История изменений объектов: когда, кто, что сделано. Один объект или до 50 сразу (ids или set). Новые записи первыми.",
+                "История изменений объектов: когда, кто, что сделано. Один объект или до 50 сразу (ids или set). Новые записи первыми. Версии файлов: get_files versions=true.",
                 Schema(history), GetHistoryAsync);
 
             yield return ReadTool(g, "get_access",
