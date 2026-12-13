@@ -38,25 +38,25 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var list = new JObject
             {
-                ["name"] = Str("Имя файла: маска (*.pdf, чертеж*) или часть имени; несколько через запятую"),
+                ["name"] = Str("Имя файла: маска (*.pdf, чертеж*) или часть; несколько через запятую"),
                 ["max"] = Num("До 5000, по умолчанию 1000"),
                 ["versions"] = Flag("С версиями файлов (version, created, by, reason)"),
             };
             AddObjectSelectors(list);
             yield return ReadTool(g, "get_files",
-                "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата, с исходными файлами (kind=source). Ответ набором sN. Содержимого не читает.",
+                "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата, с исходными (kind=source). Набор sN. Содержимого не читает.",
                 Schema(list), GetFilesAsync);
 
             var signs = new JObject();
             AddObjectSelectors(signs);
             yield return ReadTool(g, "get_signatures",
-                "Запросы подписи и подписи на файлах документов (ids или set): файл, должность, роль, подписано ли. Ответ набором sN.",
+                "Запросы подписи и подписи на файлах документов (ids или set): файл, должность, роль, подписано ли. Набор sN.",
                 Schema(signs), GetSignaturesAsync);
 
             var dup = new JObject
             {
                 ["by"] = Str("md5 (по умолчанию, одинаковое содержимое), name (одинаковое имя) или sizeName"),
-                ["name"] = Str("Учитывать только файлы с такими именами (маска)"),
+                ["name"] = Str("Только файлы с такими именами (маска)"),
             };
             AddObjectSelectors(dup);
             yield return ReadTool(g, "find_duplicates",
@@ -64,7 +64,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(dup), FindDuplicatesAsync);
 
             yield return ReadTool(g, "doc_text",
-                "Текст файла объекта Pilot (txt, csv, json, xml, html, docx, pptx, xlsx, xps, pdf; у скана текста нет, смотри get_page_image). page: страница, лист или слайд; длинный текст читай частями через offset.",
+                "Текст файла объекта Pilot (txt, csv, json, xml, html, docx, pptx, xlsx, xps, pdf; у скана текста нет: get_page_image). page: страница, лист или слайд; длинный текст читай через offset.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID объекта с файлом"),
@@ -78,17 +78,17 @@ namespace PilotIntelligentChat.Core.Pilot
             {
                 ["text"] = Str("Слова или фраза (без учёта регистра)"),
                 ["regex"] = Str("Регулярное выражение вместо text"),
-                ["name"] = Str("Читать только файлы с такими именами (маска)"),
+                ["name"] = Str("Только файлы с такими именами (маска)"),
                 ["context"] = Num("Знаков вокруг найденного, по умолчанию 80"),
                 ["maxMatches"] = Num("До 1000, по умолчанию 200"),
             };
             AddObjectSelectors(search);
             yield return ReadTool(g, "doc_search",
-                "Поиск текста внутри файлов многих документов (до 100 объектов, " + MaxSearchFiles + " файлов, " + SearchBudget.TotalMinutes + " мин): объект, файл, страница, фрагмент. Ответ набором sN. По названиям и атрибутам ищет search_objects.",
+                "Поиск текста внутри файлов многих документов (до 100 объектов, " + MaxSearchFiles + " файлов, " + SearchBudget.TotalMinutes + " мин): объект, файл, страница, фрагмент. Ответ набором sN. По названиям и атрибутам: search_objects.",
                 Schema(search), DocSearchAsync);
 
             yield return ReadTool(g, "load_table",
-                "Загрузить таблицу из файла объекта (xlsx, csv, json) в набор результатов, без записи на диск. Дальше set_view, set_transform, bulk_edit, bulk_create.",
+                "Загрузить таблицу из файла объекта (xlsx, csv, json) в набор результатов без записи на диск. Дальше set_view, set_transform, bulk_edit, bulk_create.",
                 Schema(new JObject
                 {
                     ["id"] = Str("GUID объекта с файлом"),
@@ -98,10 +98,10 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var download = new JObject
             {
-                ["folder"] = Str("Папка на компьютере (в разрешённых, с правом записи)"),
-                ["name"] = Str("Скачивать только файлы с такими именами (маска)"),
+                ["folder"] = Str("Полный путь папки на компьютере"),
+                ["name"] = Str("Только файлы с такими именами (маска)"),
                 ["layout"] = Str("byObject: подпапка на объект (по умолчанию) или flat: все в одну папку"),
-                ["overwrite"] = Flag("Перезаписать существующие файлы (по умолчанию пропустить)"),
+                ["overwrite"] = Flag("Перезаписать существующие (по умолчанию пропустить)"),
                 ["dryRun"] = Flag("Только показать, что будет записано"),
             };
             AddObjectSelectors(download);
@@ -112,16 +112,16 @@ namespace PilotIntelligentChat.Core.Pilot
             var upload = new JObject
             {
                 ["id"] = Str("GUID объекта, в который загрузить файлы"),
-                ["files"] = StrList("Пути файлов на компьютере (в разрешённых папках)"),
+                ["files"] = StrList("Полные пути файлов на компьютере"),
                 ["set"] = Str("Вместо id и files: набор, где одна строка = один файл"),
                 ["idColumn"] = Str("Колонка набора с GUID объекта, по умолчанию id"),
                 ["pathColumn"] = Str("Колонка набора с путём файла, по умолчанию path"),
-                ["addWhenExists"] = Flag("Файл с таким именем уже есть: добавить ещё один (по умолчанию пропустить)"),
-                ["as"] = Str("file (по умолчанию) или source: исходный файл на вкладке «ФАЙЛЫ»"),
+                ["addWhenExists"] = Flag("Файл с таким именем уже есть: добавить ещё (по умолчанию пропустить)"),
+                ["as"] = Str("file (по умолчанию): в предпросмотре клиента; source: «исходный файл» на вкладке «ФАЙЛЫ», только по просьбе"),
                 ["dryRun"] = Flag("Только показать, что будет загружено"),
             };
             yield return WriteTool(g, "upload_files",
-                "Загрузить файлы с компьютера в объекты Pilot (до " + MaxUploadFiles + " файлов, только из разрешённых папок). Одна карточка, в ответе отчёт по каждому файлу.",
+                "Загрузить файлы с компьютера в объекты Pilot (до " + MaxUploadFiles + " файлов). Папка вне списка: решает пользователь. Одна карточка, отчёт по каждому файлу.",
                 Schema(upload), UploadFilesAsync);
 
             var delete = new JObject
@@ -501,7 +501,7 @@ namespace PilotIntelligentChat.Core.Pilot
         // ---- скачать ----
 
         private FolderPolicy RequireFiles() =>
-            _filePolicy() ?? throw new PilotToolException("Доступ к файлам компьютера выключен: включи его в настройках чата (Доступ → Файлы) и добавь папку с правом записи для скачивания или чтения для загрузки.");
+            _filePolicy() ?? throw new PilotToolException("Доступ к файлам компьютера выключен в настройках чата. Попроси пользователя включить «Разрешить агенту работать с файлами на этом компьютере» (Доступ → Файлы). Когда он включён, а папки в списке нет, просто вызови инструмент с полным путём: пользователь получит карточку и сам решит, разрешить ли папку.");
 
         private static string SafeName(string name, int max = 80)
         {
@@ -523,7 +523,8 @@ namespace PilotIntelligentChat.Core.Pilot
         private async Task<McpToolResult> DownloadFilesAsync(JObject args, CancellationToken ct)
         {
             var policy = RequireFiles();
-            var baseDir = policy.Authorize(Required(args, "folder"), true);
+            // Папка вне списка: пользователь получает карточку «Разрешить для этого чата / Всегда / Отказать», при отказе ToolFailure с Declined.
+            var baseDir = await policy.AuthorizeAsync(Required(args, "folder"), true, ct, pathIsFolder: true).ConfigureAwait(false);
             var layout = (Optional(args, "layout") ?? "byObject").ToLowerInvariant();
             if (layout != "byobject" && layout != "flat")
                 throw new PilotToolException("layout: byObject или flat.");
@@ -668,7 +669,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
             foreach (var item in request.Items)
             {
-                item.Path = policy.Authorize(item.Path, false);
+                item.Path = await policy.AuthorizeAsync(item.Path, false, ct).ConfigureAwait(false);
                 var info = new FileInfo(item.Path);
                 if (!info.Exists)
                     throw new PilotToolException("Файла нет: " + item.Path);

@@ -237,6 +237,53 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void FindWithin_marks_only_the_word_and_finds_the_right_one_of_several()
+        {
+            var xps = XpsFixture.Package(new List<(string, string)>
+            {
+                ("1.fpage", XpsFixture.Page(400, 300,
+                    XpsFixture.Glyphs("спаленная", 10, 50, 16), XpsFixture.Glyphs("пажаром", 90, 50, 16),
+                    XpsFixture.Glyphs("и снова пажаром", 10, 100, 16))),
+            });
+            var blocks = XpsText.Blocks(xps);
+
+            Assert.Equal(2, XpsText.Find(blocks, "пажаром").Count);
+            var hit = Assert.Single(XpsText.FindWithin(blocks, "спаленная пажаром", "пажаром", 0));
+
+            Assert.Equal("пажаром", hit.Text);
+            Assert.Equal(90, hit.X, 6);          // начало второго куска строки, а не всей фразы
+            Assert.Equal(7 * 8, hit.Width, 6);
+            Assert.Equal(blocks.First(b => b.Text == "пажаром").Y, hit.Y, 6); // первая строка, не вторая
+        }
+
+        [Fact]
+        public void FindWithin_inside_one_block_starts_at_the_word_not_at_the_context()
+        {
+            var xps = XpsFixture.Package(new List<(string, string)>
+            {
+                ("1.fpage", XpsFixture.Page(400, 300, XpsFixture.Glyphs("руские штыки", 10, 50, 16))),
+            });
+
+            var hit = Assert.Single(XpsText.FindWithin(XpsText.Blocks(xps), "руские штыки", "руские", 0));
+
+            Assert.Equal("руские", hit.Text);
+            Assert.Equal(10, hit.X, 6);
+            Assert.Equal(6 * 8, hit.Width, 6);
+
+            var second = Assert.Single(XpsText.FindWithin(XpsText.Blocks(xps), "руские штыки", "штыки", 0));
+            Assert.Equal(10 + 7 * 8, second.X, 6);
+            Assert.Equal(5 * 8, second.Width, 6);
+        }
+
+        [Fact]
+        public void FindWithin_needs_the_word_to_be_part_of_the_context()
+        {
+            var xps = XpsFixture.Package(new List<(string, string)> { ("1.fpage", XpsFixture.Page(400, 300, XpsFixture.Glyphs("руские штыки", 10, 50, 16))) });
+
+            Assert.Throws<ArgumentException>(() => XpsText.FindWithin(XpsText.Blocks(xps), "руские штыки", "пушки", 0));
+        }
+
+        [Fact]
         public void Find_counts_a_phrase_both_inside_a_block_and_across_blocks()
         {
             var xps = XpsFixture.Package(new List<(string, string)>

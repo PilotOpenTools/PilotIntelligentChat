@@ -475,10 +475,16 @@ namespace PilotIntelligentChat.Core.Pilot
         /// <summary>Фраза для выделения, как она написана в документе.</summary>
         public string Find { get; set; }
 
+        /// <summary>
+        /// Фраза из той же строки, которая содержит <see cref="Find"/> слово в слово: ищется она, а выделяется только <see cref="Find"/>.
+        /// Нужна, когда одно слово стоит на странице несколько раз. Пусто: ищется сам <see cref="Find"/>.
+        /// </summary>
+        public string Context { get; set; }
+
         /// <summary>Страница с 1, на которой искать (0: на любой).</summary>
         public int Page { get; set; }
 
-        /// <summary>Какое вхождение брать, с 0.</summary>
+        /// <summary>Какое вхождение брать, с 0 (среди найденных по <see cref="Context"/>, если он задан).</summary>
         public int Occurrence { get; set; }
 
         /// <summary>highlight, underline или strikeout.</summary>
