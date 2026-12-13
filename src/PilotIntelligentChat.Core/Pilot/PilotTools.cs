@@ -139,6 +139,10 @@ namespace PilotIntelligentChat.Core.Pilot
             "bulk_edit", "edit_access", "delete_files", "chat_send", "request_signatures", "create_task", "create_workflow",
         };
 
+        /// <summary>Значение «decision» в журнале: Approved только если пользователь сам подтвердил карточку, AutoApproved в режиме «Без подтверждений».</summary>
+        public static string ConfirmationLabel(ConfirmationDecision decision, bool withoutCard) =>
+            decision == ConfirmationDecision.Approved && withoutCard ? "AutoApproved" : decision.ToString();
+
         /// <summary>true: карточка этого инструмента показывается даже в режиме «Без подтверждений».</summary>
         public static bool AlwaysAsksConfirmation(string tool) => AlwaysConfirmed.Contains(tool);
 
@@ -154,10 +158,12 @@ namespace PilotIntelligentChat.Core.Pilot
 
             // В режиме «Без подтверждений» обычные изменения идут без карточки, а опасные (удаление, права, рассылки людям) подтверждаются всегда.
             var request = new ConfirmationRequest { Title = prepared.Title, Lines = prepared.Lines };
+            var withoutCard = !AlwaysConfirmed.Contains(tool) && _mode.AutoApprove;
             var decision = AlwaysConfirmed.Contains(tool)
                 ? await _confirmations.RequestAsync(request, _confirmTimeout, ct).ConfigureAwait(false)
                 : await _mode.ConfirmWriteAsync(_confirmations, request, _confirmTimeout, ct, _log, tool).ConfigureAwait(false);
-            _log?.Invoke("confirmation", new { tool, decision = decision.ToString() });
+            // Разрешение без карточки («Без подтверждений») в журнале отличается от нажатия «Подтвердить» пользователем.
+            _log?.Invoke("confirmation", new { tool, decision = ConfirmationLabel(decision, withoutCard) });
 
             switch (decision)
             {

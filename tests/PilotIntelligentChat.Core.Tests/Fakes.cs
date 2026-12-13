@@ -284,6 +284,15 @@ namespace PilotIntelligentChat.Core.Tests
             return Task.FromResult(new WritePlan { Title = "Подписи", Lines = new[] { request.Who + ": " + request.Role }, State = request });
         }
 
+        public Task<PilotTable> GetSignaturesAsync(Guid[] ids, CancellationToken c)
+        {
+            Calls.Add("get_signatures:" + ids.Length);
+            var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "file", "signatureId", "position", "role", "requestedSigner", "signed" } };
+            table.Rows.Add(new object[] { ids[0].ToString(), "Акт", Guid.NewGuid().ToString(), "акт.pdf", Guid.NewGuid().ToString(), "Главный инженер", "Утверждающий", "", false });
+            table.Total = table.Rows.Count;
+            return Task.FromResult(table);
+        }
+
         public Task<PilotTable> FindTasksAsync(TaskQuery query, CancellationToken c)
         {
             LastTaskQuery = query;
@@ -370,6 +379,17 @@ namespace PilotIntelligentChat.Core.Tests
             var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified" } };
             foreach (var f in FileStore.Where(x => ids.Contains(x.ObjectId)))
                 table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, f.FileId.ToString(), f.Name, (long)f.Bytes.Length, f.Md5 ?? HexMd5(f.Bytes), "2026-01-02T03:04:05" });
+            table.Total = table.Rows.Count;
+            return Task.FromResult(table);
+        }
+
+        public Task<PilotTable> GetFileVersionsAsync(Guid[] ids, CancellationToken c)
+        {
+            Calls.Add("get_file_versions:" + ids.Length);
+            var table = new PilotTable { Columns = new[] { "objectId", "object", "version", "created", "by", "reason", "fileId", "name", "size", "md5" } };
+            foreach (var f in FileStore.Where(x => ids.Contains(x.ObjectId)))
+                table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, "current", "2026-01-02T03:04:05Z", "Иван", "", f.FileId.ToString(), f.Name, (long)f.Bytes.Length, f.Md5 ?? HexMd5(f.Bytes) });
+            table.Rows.Add(new object[] { ids[0].ToString(), "объект", "previous", "2026-01-01T03:04:05Z", "Иван", "ИИ-чат: удаление файлов", Guid.NewGuid().ToString(), "старый.pdf", 10L, "abc" });
             table.Total = table.Rows.Count;
             return Task.FromResult(table);
         }

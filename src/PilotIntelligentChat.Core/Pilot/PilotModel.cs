@@ -627,13 +627,17 @@ namespace PilotIntelligentChat.Core.Pilot
     {
         public Guid[] Ids { get; set; } = new Guid[0];
 
-        /// <summary>Название или id должности подписанта.</summary>
+        /// <summary>Название или id должности подписанта. При отзыве (Cancel) необязательно: сужает отбор запросов.</summary>
         public string Who { get; set; }
 
+        /// <summary>Роль подписанта. При отзыве (Cancel) необязательна: сужает отбор запросов.</summary>
         public string Role { get; set; }
 
-        /// <summary>Имя файла; пусто: первый файл актуальной версии.</summary>
+        /// <summary>Имя файла; пусто: первый файл актуальной версии (при отзыве: все файлы).</summary>
         public string File { get; set; }
+
+        /// <summary>true: отозвать неподписанные запросы подписи вместо нового запроса. Уже поставленные подписи не снимаются.</summary>
+        public bool Cancel { get; set; }
     }
 
     public sealed class TaskQuery
@@ -812,6 +816,9 @@ namespace PilotIntelligentChat.Core.Pilot
         /// <summary>Файлы объектов таблицей: колонки objectId, object, fileId, name, size, md5, modified.</summary>
         Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken cancellation);
 
+        /// <summary>Версии файлов (действующая и прежние): колонки objectId, object, version (current или previous), created, by, reason, fileId, name, size, md5.</summary>
+        Task<PilotTable> GetFileVersionsAsync(Guid[] ids, CancellationToken cancellation);
+
         Task<FileData> ReadFileAsync(Guid objectId, Guid fileId, long maxBytes, CancellationToken cancellation);
 
         /// <summary>Записывает файл объекта на диск по уже проверенному пути (временный файл, затем переименование).</summary>
@@ -850,6 +857,9 @@ namespace PilotIntelligentChat.Core.Pilot
 
         Task<WritePlan> PlanEditLinksAsync(LinksRequest request, CancellationToken cancellation);
         Task<WritePlan> PlanRequestSignaturesAsync(SignatureRequestRequest request, CancellationToken cancellation);
+
+        /// <summary>Запросы подписи и подписи на файлах актуальной версии: объект, файл, должность, роль, подписано ли.</summary>
+        Task<PilotTable> GetSignaturesAsync(Guid[] ids, CancellationToken cancellation);
 
         // ---- задания, чаты, настройки ----
 

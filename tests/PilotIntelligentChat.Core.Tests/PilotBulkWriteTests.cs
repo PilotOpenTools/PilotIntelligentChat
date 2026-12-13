@@ -242,6 +242,35 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Cancelling_signature_requests_does_not_need_a_signer_or_a_role_and_always_asks()
+        {
+            var (tools, gateway, confirm) = Create();
+            gateway.BulkApply = AllDone;
+
+            await Call(tools, "request_signatures", new JObject { ["ids"] = new JArray(Ids(2)), ["cancel"] = true });
+
+            Assert.Single(confirm.Requests);
+            Assert.True(gateway.LastSignatures.Cancel);
+            Assert.Equal(2, gateway.LastSignatures.Ids.Length);
+            Assert.Null(gateway.LastSignatures.Who);
+            Assert.Null(gateway.LastSignatures.Role);
+        }
+
+        [Fact]
+        public async Task Cancelling_can_be_narrowed_by_signer_role_and_file()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.BulkApply = AllDone;
+
+            await Call(tools, "request_signatures", new JObject { ["ids"] = new JArray(Ids(1)), ["cancel"] = true, ["who"] = "Главный инженер", ["role"] = "Утверждающий", ["file"] = "акт.pdf" });
+
+            Assert.True(gateway.LastSignatures.Cancel);
+            Assert.Equal("Главный инженер", gateway.LastSignatures.Who);
+            Assert.Equal("Утверждающий", gateway.LastSignatures.Role);
+            Assert.Equal("акт.pdf", gateway.LastSignatures.File);
+        }
+
+        [Fact]
         public void Links_and_signatures_are_write_tools_in_the_edit_group()
         {
             var (tools, _, _) = Create(WriteMode.ReadOnly);

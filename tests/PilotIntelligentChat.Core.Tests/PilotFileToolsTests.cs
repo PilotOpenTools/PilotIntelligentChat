@@ -131,6 +131,51 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Get_files_with_versions_shows_current_and_previous_versions_with_reason()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "Раздел АР", "План.pdf", Utf8("a"));
+            var store = new DataSetStore();
+
+            var json = await Call(tools, "get_files", new JObject { ["id"] = _objectA.ToString(), ["versions"] = true }, store);
+
+            var rows = store.Get((string)json["set"]).Rows;
+            Assert.Contains("get_file_versions:1", gateway.Calls);
+            Assert.DoesNotContain("get_files:1", gateway.Calls);
+            Assert.Contains(rows, r => Cells.Text(r[2]) == "current" && Cells.Text(r[7]) == "План.pdf");
+            Assert.Contains(rows, r => Cells.Text(r[2]) == "previous" && Cells.Text(r[5]) == "ИИ-чат: удаление файлов" && Cells.Text(r[3]).EndsWith("Z"));
+        }
+
+        [Fact]
+        public async Task Get_signatures_is_a_read_tool_that_publishes_requests_as_a_set()
+        {
+            var (tools, gateway, _) = Create(mode: WriteMode.ReadOnly);
+            var store = new DataSetStore();
+
+            var json = await Call(tools, "get_signatures", new JObject { ["id"] = _objectA.ToString() }, store);
+
+            Assert.Contains("get_signatures:1", gateway.Calls);
+            var row = Assert.Single(store.Get((string)json["set"]).Rows);
+            Assert.Equal("Главный инженер", Cells.Text(row[5]));
+            Assert.Equal("Утверждающий", Cells.Text(row[6]));
+            Assert.Equal(PilotToolGroups.Files, tools.GroupOf("get_signatures"));
+        }
+
+        [Fact]
+        public async Task Get_files_with_versions_applies_the_name_mask()
+        {
+            var (tools, gateway, _) = Create();
+            gateway.AddFile(_objectA, "Раздел АР", "План.pdf", Utf8("a"));
+            var store = new DataSetStore();
+
+            var json = await Call(tools, "get_files", new JObject { ["id"] = _objectA.ToString(), ["versions"] = true, ["name"] = "старый*" }, store);
+
+            var rows = store.Get((string)json["set"]).Rows;
+            Assert.Single(rows, r => Cells.Text(r[7]) == "старый.pdf");
+            Assert.Single(rows);
+        }
+
+        [Fact]
         public async Task Find_duplicates_groups_equal_content_and_marks_extra_copies()
         {
             var (tools, gateway, _) = Create();

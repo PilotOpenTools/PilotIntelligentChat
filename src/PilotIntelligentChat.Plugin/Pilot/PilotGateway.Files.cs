@@ -59,6 +59,65 @@ namespace PilotIntelligentChat.Plugin.Pilot
             }).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Версии файлов объектов: действующая и прежние (снимки), у каждой время (UTC), автор, причина и файлы. Снимок в SDK живёт две минуты после выдачи,
+        /// поэтому читаем его сразу на потоке клиента; сломавшийся снимок пропускаем с пометкой в примечании.
+        /// </summary>
+        public async Task<PilotTable> GetFileVersionsAsync(Guid[] ids, CancellationToken cancellation)
+        {
+            var loaded = await LoadManyAsync(ids).ConfigureAwait(false);
+            RequireSomeLoaded(ids, loaded);
+            return await OnUi(() =>
+            {
+                var table = new PilotTable { Columns = new[] { "objectId", "object", "version", "created", "by", "reason", "fileId", "name", "size", "md5" } };
+                var missing = 0;
+                var unreadable = 0;
+                foreach (var id in ids)
+                {
+                    if (!loaded.TryGetValue(id, out var o) || o.State != DataState.Loaded)
+                    {
+                        missing++;
+                        continue;
+                    }
+
+                    var snapshots = new List<KeyValuePair<string, IFilesSnapshot>>();
+                    if (o.ActualFileSnapshot != null)
+                        snapshots.Add(new KeyValuePair<string, IFilesSnapshot>("current", o.ActualFileSnapshot));
+                    foreach (var previous in o.PreviousFileSnapshots ?? new System.Collections.ObjectModel.ReadOnlyCollection<IFilesSnapshot>(new IFilesSnapshot[0]))
+                        snapshots.Add(new KeyValuePair<string, IFilesSnapshot>("previous", previous));
+
+                    foreach (var pair in snapshots)
+                    {
+                        try
+                        {
+                            var snapshot = pair.Value;
+                            var created = PilotTime.Iso(snapshot.Created);
+                            var by = snapshot.CreatorId > 0 ? _repository.GetPerson(snapshot.CreatorId)?.DisplayName : null;
+                            var reason = snapshot.Reason ?? "";
+                            var files = snapshot.Files.ToList();
+                            if (files.Count == 0)
+                                table.Rows.Add(new object[] { id.ToString(), o.DisplayName, pair.Key, created, by, reason, null, null, null, null });
+                            foreach (var file in files)
+                                table.Rows.Add(new object[] { id.ToString(), o.DisplayName, pair.Key, created, by, reason, file.Id.ToString(), file.Name, file.Size, file.Md5 ?? "" });
+                        }
+                        catch (Exception ex) when (!(ex is OperationCanceledException))
+                        {
+                            unreadable++;
+                            _log?.Invoke("pilot-versions", new { objectId = id, error = ex.GetType().Name });
+                        }
+                    }
+                }
+                table.Total = table.Rows.Count;
+                var notes = new List<string>();
+                if (missing > 0)
+                    notes.Add("Не загрузились или недоступны: " + missing + " из " + ids.Length + " объектов");
+                if (unreadable > 0)
+                    notes.Add("Не читаются версии: " + unreadable + " (клиент отдаёт снимок ненадолго, повтори вызов)");
+                table.Note = notes.Count == 0 ? null : string.Join(". ", notes);
+                return table;
+            }).ConfigureAwait(false);
+        }
+
         private async Task<IFile> FindFileAsync(Guid objectId, Guid fileId)
         {
             var obj = await LoadOneAsync(objectId).ConfigureAwait(false);
@@ -185,6 +244,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         // ---- загрузка файлов в Pilot ----
 
+        // Версия файлов с причиной видна в «Версиях» клиента. Без неё изменение правило бы действующую версию, и убранный файл не нашёлся бы ни в одной прежней.
+        private const string UploadSnapshotReason = "ИИ-чат: загрузка файлов";
+        private const string DeleteSnapshotReason = "ИИ-чат: удаление файлов";
+
         private sealed class UploadEntry
         {
             public string Path;
@@ -198,6 +261,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             public Guid Id;
             public string Name;
+
+            /// <summary>У объекта уже были файлы: перед загрузкой прежний набор сохраняется версией файлов.</summary>
+            public bool HadFiles;
+
             public readonly List<UploadEntry> Files = new List<UploadEntry>();
         }
 
@@ -229,7 +296,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         continue;
                     }
 
-                    var target = new UploadObject { Id = id, Name = o.DisplayName };
+                    var target = new UploadObject { Id = id, Name = o.DisplayName, HadFiles = o.Files.Count > 0 };
                     foreach (var item in request.Items.Where(i => i.ObjectId == id))
                     {
                         var entry = new UploadEntry { Path = item.Path, FileName = item.FileName, Size = item.Size };
@@ -261,6 +328,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 };
                 if (skipped > 0)
                     lines.Add("Пропущены, такое имя уже есть: " + skipped);
+                var versioned = plan.Objects.Count(p => p.HadFiles && p.Files.Any(f => !f.Skip));
+                if (versioned > 0)
+                    lines.Add("У объектов с файлами (" + versioned + ") прежний набор сохранится версией «" + UploadSnapshotReason + "»: её видно в «Версиях» клиента.");
                 foreach (var obj in plan.Objects.Where(p => p.Files.Any(f => !f.Skip)).Take(3))
                     lines.Add(Quote(Short(obj.Name, 40)) + ": " + string.Join(", ", obj.Files.Where(f => !f.Skip).Take(3).Select(f => f.FileName)));
                 if (plan.Objects.Count > 3)
@@ -307,6 +377,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         foreach (var obj in ready)
                         {
                             var builder = m.EditById(obj.Id);
+                            if (obj.HadFiles)
+                                builder.CreateFileSnapshot(UploadSnapshotReason);
                             foreach (var file in obj.Files.Where(f => !f.Skip))
                                 builder.AddFile(file.Path);
                         }
@@ -384,6 +456,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var lines = new List<string>
                 {
                     "Убрать файлов: " + count + " у объектов: " + plan.Objects.Count + ". Сами объекты остаются.",
+                    "Перед удалением прежний набор файлов сохранится версией «" + DeleteSnapshotReason + "»: убранный файл останется в этой версии (см. «Версии» в клиенте).",
                 };
                 if (missingFiles > 0)
                     lines.Add("Не найдены у объекта, пропущены: " + missingFiles);
@@ -416,6 +489,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         foreach (var obj in chunk)
                         {
                             var builder = m.EditById(obj.Id);
+                            builder.CreateFileSnapshot(DeleteSnapshotReason);
                             foreach (var file in obj.Files)
                                 builder.RemoveFile(file.Key);
                         }

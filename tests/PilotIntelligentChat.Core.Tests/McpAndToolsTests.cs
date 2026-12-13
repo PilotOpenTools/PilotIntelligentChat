@@ -201,10 +201,10 @@ namespace PilotIntelligentChat.Core.Tests
             var biggest = string.Join(", ", readWrite.ListTools().Select(t => new { t.Name, Size = t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length }).OrderByDescending(t => t.Size).Take(12).Select(t => t.Name + "=" + t.Size));
             var breakdown = "самые крупные: " + biggest + "; " + string.Join(", ", groups.Select(g => g + "=" + Size(readWrite, x => x == g)));
 
-            Assert.True(read < 22000, "Описание инструментов чтения (группы по умолчанию) выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
-            // 35200: add_remarks рисует и на PDF (описание стало длиннее на параметр file и пояснение «только PDF и XPS»).
-            Assert.True(usual < 35200, "Описание инструментов включённых по умолчанию групп выросло до " + usual + " символов: это токены каждого запроса. По группам: " + breakdown);
-            Assert.True(all < 42000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(read < 22600, "Описание инструментов чтения (группы по умолчанию) выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);
+            // 36000: add_remarks рисует и на PDF (параметр file), get_files читает версии файлов (versions), появился get_signatures и отзыв запросов подписи (cancel).
+            Assert.True(usual < 36000, "Описание инструментов включённых по умолчанию групп выросло до " + usual + " символов: это токены каждого запроса. По группам: " + breakdown);
+            Assert.True(all < 43000, "Описание всех инструментов выросло до " + all + " символов: это токены каждого запроса. По группам: " + breakdown);
             foreach (var group in groups)
             {
                 var limit = group == PilotToolGroups.Read ? 10000 : group == PilotToolGroups.Edit || group == PilotToolGroups.Work ? 8000 : 7000;
