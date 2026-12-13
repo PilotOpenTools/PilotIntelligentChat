@@ -594,14 +594,14 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 }).ConfigureAwait(false);
 
                 var outcome = await RunSearchAsync(builder, SearchTimeout).ConfigureAwait(false);
-                var chosen = outcome.Remote ?? outcome.Local;
-                if (chosen == null)
+                if (outcome.Empty)
                     throw new PilotToolException("Pilot не ответил на поиск заданий за " + (int)SearchTimeout.TotalSeconds + " с", "search-timeout");
-                ids = chosen.Result.Take(raw).ToList();
-                total = chosen.Total;
-                if (chosen.Kind == SearchResultKind.Local)
+                ids = outcome.Merge(raw, out total, out var fromCache);
+                if (outcome.Remote == null)
                     note = "Ответил только локальный кэш клиента: список может быть неполным";
-                note = (note == null ? "" : note + ". ") + "Поиск не видит только что созданные задания (индекс сервера отстаёт) и служебные объекты: задания объекта находятся через attached, новое задание по id из ответа create_task";
+                else if (fromCache > 0)
+                    note = "К ответу сервера добавлено из локального кэша клиента: " + fromCache + " (только что созданные задания, которые индекс сервера ещё не показывает)";
+                note = (note == null ? "" : note + ". ") + "Служебные объекты: задания объекта находятся через attached, новое задание по id из ответа create_task";
             }
 
             var loaded = await LoadManyAsync(ids.ToArray()).ConfigureAwait(false);
