@@ -396,7 +396,7 @@ namespace PilotIntelligentChat.Core.Tests
             var table = new PilotTable { Columns = new[] { "objectId", "object", "version", "created", "by", "reason", "fileId", "name", "size", "md5" } };
             foreach (var f in FileStore.Where(x => ids.Contains(x.ObjectId)))
                 table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, "current", "2026-01-02T03:04:05Z", "Иван", "", f.FileId.ToString(), f.Name, (long)f.Bytes.Length, f.Md5 ?? HexMd5(f.Bytes) });
-            table.Rows.Add(new object[] { ids[0].ToString(), "объект", "previous", "2026-01-01T03:04:05Z", "Иван", "ИИ-чат: удаление файлов", Guid.NewGuid().ToString(), "старый.pdf", 10L, "abc" });
+            table.Rows.Add(new object[] { ids[0].ToString(), "объект", "previous", "2026-01-01T03:04:05Z", "Иван", "Обновлено ИИ-чатом", Guid.NewGuid().ToString(), "старый.pdf", 10L, "abc" });
             table.Total = table.Rows.Count;
             return Task.FromResult(table);
         }

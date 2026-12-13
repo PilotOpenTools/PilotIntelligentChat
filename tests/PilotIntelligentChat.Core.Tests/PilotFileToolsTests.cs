@@ -143,7 +143,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Contains("get_file_versions:1", gateway.Calls);
             Assert.DoesNotContain("get_files:1", gateway.Calls);
             Assert.Contains(rows, r => Cells.Text(r[2]) == "current" && Cells.Text(r[7]) == "План.pdf");
-            Assert.Contains(rows, r => Cells.Text(r[2]) == "previous" && Cells.Text(r[5]) == "ИИ-чат: удаление файлов" && Cells.Text(r[3]).EndsWith("Z"));
+            Assert.Contains(rows, r => Cells.Text(r[2]) == "previous" && Cells.Text(r[5]) == "Обновлено ИИ-чатом" && Cells.Text(r[3]).EndsWith("Z"));
         }
 
         [Fact]
