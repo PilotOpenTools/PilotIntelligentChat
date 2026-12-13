@@ -311,9 +311,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
 
         // ---- загрузка файлов в Pilot ----
 
-        // Версия файлов с причиной видна в «Версиях» клиента. Без неё изменение правило бы действующую версию, и убранный файл не нашёлся бы ни в одной прежней.
-        private const string UploadSnapshotReason = "ИИ-чат: загрузка файлов";
-        private const string DeleteSnapshotReason = "ИИ-чат: удаление файлов";
+        // Версию файлов (CreateFileSnapshot) здесь НЕ создаём. Новый снимок в Pilot пустой: после него AddFile и RemoveFile работают с пустым набором, и все остальные
+        // файлы объекта остаются только в прежней версии (живая проверка main e98739d: удаление одного из двух файлов оставило объект без файлов в действующей версии,
+        // загрузка третьего оставила только новый). Загрузка и удаление правят действующий набор на месте, как в 0.3.1.
 
         private sealed class UploadEntry
         {
@@ -328,9 +328,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
         {
             public Guid Id;
             public string Name;
-
-            /// <summary>У объекта уже были файлы: перед загрузкой прежний набор сохраняется версией файлов.</summary>
-            public bool HadFiles;
 
             public readonly List<UploadEntry> Files = new List<UploadEntry>();
         }
@@ -365,7 +362,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         continue;
                     }
 
-                    var target = new UploadObject { Id = id, Name = o.DisplayName, HadFiles = o.Files.Count > 0 };
+                    var target = new UploadObject { Id = id, Name = o.DisplayName };
                     foreach (var item in request.Items.Where(i => i.ObjectId == id))
                     {
                         var entry = new UploadEntry { Path = item.Path, FileName = item.FileName, Size = item.Size };
@@ -397,9 +394,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 };
                 if (skipped > 0)
                     lines.Add("Пропущены, такое имя уже есть: " + skipped);
-                var versioned = plan.Objects.Count(p => p.HadFiles && p.Files.Any(f => !f.Skip));
-                if (versioned > 0)
-                    lines.Add("У объектов с файлами (" + versioned + ") прежний набор сохранится версией «" + UploadSnapshotReason + "»: её видно в «Версиях» клиента.");
                 foreach (var obj in plan.Objects.Where(p => p.Files.Any(f => !f.Skip)).Take(3))
                     lines.Add(Quote(Short(obj.Name, 40)) + ": " + string.Join(", ", obj.Files.Where(f => !f.Skip).Take(3).Select(f => f.FileName)));
                 if (plan.Objects.Count > 3)
@@ -446,8 +440,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         foreach (var obj in ready)
                         {
                             var builder = m.EditById(obj.Id);
-                            if (obj.HadFiles)
-                                builder.CreateFileSnapshot(UploadSnapshotReason);
                             foreach (var file in obj.Files.Where(f => !f.Skip))
                                 builder.AddFile(file.Path);
                         }
@@ -710,7 +702,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 var lines = new List<string>
                 {
                     "Убрать файлов: " + count + " у объектов: " + plan.Objects.Count + ". Сами объекты остаются.",
-                    "Перед удалением прежний набор файлов сохранится версией «" + DeleteSnapshotReason + "»: убранный файл останется в этой версии (см. «Версии» в клиенте).",
+                    "Удаление необратимо: версия файлов не создаётся, убранный файл не останется в «Версиях» клиента.",
                 };
                 if (missingFiles > 0)
                     lines.Add("Не найдены у объекта, пропущены: " + missingFiles);
@@ -745,7 +737,6 @@ namespace PilotIntelligentChat.Plugin.Pilot
                         foreach (var obj in chunk)
                         {
                             var builder = m.EditById(obj.Id);
-                            builder.CreateFileSnapshot(DeleteSnapshotReason);
                             foreach (var file in obj.Files)
                                 builder.RemoveFile(file.Key);
                         }
