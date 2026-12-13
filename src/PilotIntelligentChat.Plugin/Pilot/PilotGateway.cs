@@ -209,6 +209,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     return await ApplyEditAccessAsync(access).ConfigureAwait(false);
                 case UploadPlan upload:
                     return await ApplyUploadAsync(upload).ConfigureAwait(false);
+                case UploadSourcePlan uploadSource:
+                    return await ApplyUploadSourceAsync(uploadSource).ConfigureAwait(false);
                 case DeleteFilesPlan deleteFiles:
                     return await ApplyDeleteFilesAsync(deleteFiles).ConfigureAwait(false);
                 case ReportPlan report:

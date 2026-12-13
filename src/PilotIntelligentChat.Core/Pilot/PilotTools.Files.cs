@@ -44,7 +44,7 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             AddObjectSelectors(list);
             yield return ReadTool(g, "get_files",
-                "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата. Ответ набором sN. Содержимого не читает.",
+                "Файлы многих объектов таблицей (до " + MaxFileObjects + " объектов): имя, размер, md5, дата, с исходными файлами (kind=source). Ответ набором sN. Содержимого не читает.",
                 Schema(list), GetFilesAsync);
 
             var signs = new JObject();
@@ -117,6 +117,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["idColumn"] = Str("Колонка набора с GUID объекта, по умолчанию id"),
                 ["pathColumn"] = Str("Колонка набора с путём файла, по умолчанию path"),
                 ["addWhenExists"] = Flag("Файл с таким именем уже есть: добавить ещё один (по умолчанию пропустить)"),
+                ["as"] = Str("file (по умолчанию) или source: исходный файл на вкладке «ФАЙЛЫ»"),
                 ["dryRun"] = Flag("Только показать, что будет загружено"),
             };
             yield return WriteTool(g, "upload_files",
@@ -148,6 +149,11 @@ namespace PilotIntelligentChat.Core.Pilot
             public long Size;
             public string Md5;
             public string Modified;
+
+            /// <summary>file: файл самого объекта; source: исходный файл документа (дочерний объект типа File, ObjectId = этот объект).</summary>
+            public string Kind;
+
+            public string ParentId;
         }
 
         private static List<FileRow> FileRows(PilotTable table)
@@ -166,6 +172,8 @@ namespace PilotIntelligentChat.Core.Pilot
                     Size = Cells.TryNumber(row[4], out var size) ? (long)size : 0,
                     Md5 = Cells.Text(row[5]),
                     Modified = Cells.Text(row[6]),
+                    Kind = row.Length > 7 && Cells.Text(row[7]) == SourceKind ? SourceKind : "file",
+                    ParentId = row.Length > 8 ? Cells.Text(row[8]) : "",
                 });
             }
             return rows;
@@ -187,19 +195,22 @@ namespace PilotIntelligentChat.Core.Pilot
             return name => matchers.Any(m => m(name));
         }
 
-        private async Task<List<FileRow>> FilesOfAsync(JObject args, int maxObjects, CancellationToken ct)
+        private const string SourceKind = "source";
+
+        /// <summary>includeSource: с исходными файлами документов (kind=source). Дубли и удаление по маске их не трогают.</summary>
+        private async Task<List<FileRow>> FilesOfAsync(JObject args, int maxObjects, bool includeSource, CancellationToken ct)
         {
             var ids = ObjectIds(args, maxObjects);
-            var table = await _gateway.GetFilesTableAsync(ids, ct).ConfigureAwait(false);
+            var table = await _gateway.GetFilesTableAsync(ids, includeSource, ct).ConfigureAwait(false);
             var accept = NameFilter(args);
             return FileRows(table).Where(f => accept(f.Name)).ToList();
         }
 
         private static PilotTable FilesTable(IEnumerable<FileRow> files, string note = null)
         {
-            var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified" }, Note = note };
+            var table = new PilotTable { Columns = new[] { "objectId", "object", "fileId", "name", "size", "md5", "modified", "kind", "parentId" }, Note = note };
             foreach (var f in files)
-                table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, f.FileId.ToString(), f.Name, f.Size, f.Md5, f.Modified });
+                table.Rows.Add(new object[] { f.ObjectId.ToString(), f.ObjectName, f.FileId.ToString(), f.Name, f.Size, f.Md5, f.Modified, f.Kind, f.ParentId.Length == 0 ? null : f.ParentId });
             table.Total = table.Rows.Count;
             return table;
         }
@@ -208,7 +219,7 @@ namespace PilotIntelligentChat.Core.Pilot
         {
             if (Bool(args, "versions", false))
                 return await GetFileVersionsAsync(args, ct).ConfigureAwait(false);
-            var files = await FilesOfAsync(args, MaxFileObjects, ct).ConfigureAwait(false);
+            var files = await FilesOfAsync(args, MaxFileObjects, true, ct).ConfigureAwait(false);
             var max = Clamp(Int(args, "max", 1000), 1, 5000);
             var table = FilesTable(files.Take(max), files.Count > max ? "Файлов " + files.Count + ", показаны первые " + max + ": сузь name" : null);
             return TableResult(table, "Файлы (" + files.Count + ")");
@@ -239,7 +250,7 @@ namespace PilotIntelligentChat.Core.Pilot
             var by = (Optional(args, "by") ?? "md5").ToLowerInvariant();
             if (by != "md5" && by != "name" && by != "sizename")
                 throw new PilotToolException("by: md5, name или sizeName.");
-            var files = await FilesOfAsync(args, MaxFileObjects, ct).ConfigureAwait(false);
+            var files = await FilesOfAsync(args, MaxFileObjects, false, ct).ConfigureAwait(false);
 
             string Key(FileRow f) => by == "md5" ? f.Md5 : by == "name" ? (f.Name ?? "").ToLowerInvariant() : (f.Name ?? "").ToLowerInvariant() + "|" + f.Size;
             var groups = files.Where(f => by != "md5" || f.Md5.Length > 0).GroupBy(Key).Where(grp => grp.Count() > 1).OrderByDescending(grp => grp.Count()).ToList();
@@ -272,7 +283,7 @@ namespace PilotIntelligentChat.Core.Pilot
         private async Task<FileRow> PickFileAsync(JObject args, bool readableOnly, CancellationToken ct)
         {
             var objectId = GuidArg(args, "id");
-            var files = FileRows(await _gateway.GetFilesTableAsync(new[] { objectId }, ct).ConfigureAwait(false));
+            var files = FileRows(await _gateway.GetFilesTableAsync(new[] { objectId }, true, ct).ConfigureAwait(false));
             if (files.Count == 0)
                 throw new PilotToolException("У объекта нет файлов.");
 
@@ -404,7 +415,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var context = Clamp(Int(args, "context", 80), 20, 400);
             var maxMatches = Clamp(Int(args, "maxMatches", 200), 1, 1000);
-            var all = await FilesOfAsync(args, 100, ct).ConfigureAwait(false);
+            var all = await FilesOfAsync(args, 100, true, ct).ConfigureAwait(false);
             var candidates = all.Where(f => DocumentReader.CanRead(f.Name)).ToList();
             var skippedFormat = all.Count - candidates.Count;
 
@@ -518,7 +529,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 throw new PilotToolException("layout: byObject или flat.");
             var overwrite = Bool(args, "overwrite", false);
 
-            var files = await FilesOfAsync(args, MaxFileObjects, ct).ConfigureAwait(false);
+            var files = await FilesOfAsync(args, MaxFileObjects, true, ct).ConfigureAwait(false);
             if (files.Count == 0)
                 throw new PilotToolException("Файлов для скачивания нет: у объектов нет файлов или имя не подошло под фильтр name.");
             if (files.Count > MaxDownloadFiles)
@@ -624,7 +635,10 @@ namespace PilotIntelligentChat.Core.Pilot
         private async Task<McpToolResult> UploadFilesAsync(JObject args, CancellationToken ct)
         {
             var policy = RequireFiles();
-            var request = new UploadRequest { AddWhenExists = Bool(args, "addWhenExists", false) };
+            var asValue = (Optional(args, "as") ?? "file").Trim().ToLowerInvariant();
+            if (asValue != "file" && asValue != SourceKind)
+                throw new PilotToolException("as: file или source.");
+            var request = new UploadRequest { AddWhenExists = Bool(args, "addWhenExists", false), AsSource = asValue == SourceKind };
 
             var setId = Optional(args, "set");
             if (setId != null)
@@ -682,7 +696,7 @@ namespace PilotIntelligentChat.Core.Pilot
             var fileIds = Strings(args, "fileIds");
             if (Optional(args, "name") != null)
             {
-                foreach (var file in await FilesOfAsync(args, MaxFileObjects, ct).ConfigureAwait(false))
+                foreach (var file in await FilesOfAsync(args, MaxFileObjects, false, ct).ConfigureAwait(false))
                     Add(file.ObjectId, file.FileId);
                 if (request.Items.Count == 0)
                     throw new PilotToolException("По маске «" + Optional(args, "name") + "» у этих объектов файлов нет.");

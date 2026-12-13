@@ -393,6 +393,12 @@ namespace PilotIntelligentChat.Core.Pilot
 
         /// <summary>Файл с таким именем у объекта уже есть: добавить ещё один (иначе пропустить).</summary>
         public bool AddWhenExists { get; set; }
+
+        /// <summary>
+        /// Загрузить как исходные файлы документа: на каждый файл дочерний объект типа File (так делает клиент в «Добавить исходный файл», их показывает вкладка «ФАЙЛЫ»).
+        /// Иначе файл ложится в состав самого объекта.
+        /// </summary>
+        public bool AsSource { get; set; }
     }
 
     public sealed class DeleteFileItem
@@ -813,8 +819,11 @@ namespace PilotIntelligentChat.Core.Pilot
 
         // ---- файлы ----
 
-        /// <summary>Файлы объектов таблицей: колонки objectId, object, fileId, name, size, md5, modified.</summary>
-        Task<PilotTable> GetFilesTableAsync(Guid[] ids, CancellationToken cancellation);
+        /// <summary>
+        /// Файлы объектов таблицей: колонки objectId, object, fileId, name, size, md5, modified, kind (file или source), parentId.
+        /// includeSource: добавить исходные файлы документа (его дочерние объекты типа File): у таких строк kind=source, objectId = дочерний объект, parentId = документ.
+        /// </summary>
+        Task<PilotTable> GetFilesTableAsync(Guid[] ids, bool includeSource, CancellationToken cancellation);
 
         /// <summary>Версии файлов (действующая и прежние): колонки objectId, object, version (current или previous), created, by, reason, fileId, name, size, md5.</summary>
         Task<PilotTable> GetFileVersionsAsync(Guid[] ids, CancellationToken cancellation);
