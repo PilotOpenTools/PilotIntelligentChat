@@ -26,7 +26,7 @@
 1. **Контракт.** Подключите пакет с исходниками:
 
    ```xml
-   <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.3.4" />
+   <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.3.5" />
    ```
 
    Пакет лежит на [nuget.org](https://www.nuget.org/packages/PilotIntelligentChat.Contracts); тот же `.nupkg` приложен к каждому [релизу](https://github.com/PilotOpenTools/PilotIntelligentChat/releases). Собрать самому: `dotnet pack src/PilotIntelligentChat.Contracts -c Release` и положить результат в локальный источник NuGet. В пакете нет сборок: пять файлов `.cs` с типами `IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest` попадают в ваш проект как `Compile`. Зависимость от Newtonsoft.Json в пакете помечена как «без runtime»: библиотеку в ваш zip класть не нужно, её уже загрузил клиент.

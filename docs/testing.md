@@ -6,7 +6,7 @@
 dotnet test tests/PilotIntelligentChat.Core.Tests -c Release
 ```
 
-598 тестов на net8.0 запускаются и на Linux, и на Windows, клиент Pilot и сеть не нужны. Остальные тесты общего чата (настройки, инструменты файлов и сети, расширения MCP, профили движков, сеанс с ACP-движком, разметка, API хозяина) лежат в репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) и идут в его CI.
+609 тестов на net8.0 запускаются и на Linux, и на Windows, клиент Pilot и сеть не нужны. Остальные тесты общего чата (настройки, инструменты файлов и сети, расширения MCP, профили движков, сеанс с ACP-движком, разметка, API хозяина) лежат в репозитории [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) и идут в его CI.
 
 | Что проверяется | Как |
 |---|---|
