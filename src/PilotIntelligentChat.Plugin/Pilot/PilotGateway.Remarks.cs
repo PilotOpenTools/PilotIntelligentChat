@@ -691,6 +691,8 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 lines.Add("Поля замечания: " + string.Join(" | ", fieldTexts.Take(2)) + (fieldTexts.Count > 2 ? " …" : ""));
             if (repeats > 0)
                 lines.Add("Уже есть, не добавляются повторно: " + repeats);
+            if (fresh.Count > 0)
+                lines.Add(RemarkWindowNote(fresh.Count));
             return new WritePlan
             {
                 Title = Loc.F("Draw remarks: {0}", fresh.Count),
@@ -700,22 +702,39 @@ namespace PilotIntelligentChat.Plugin.Pilot
             };
         }
 
+        /// <summary>
+        /// Предупреждение в карточке. Модули клиента (в tn_2 это Transneft.BlockGraphicsRemarksWithoutComments) перехватывают запись нового замечания и
+        /// открывают окно «Создание замечания» по одному на замечание; «Отмена» в любом из них отклоняет всю запись. Чат этого окна не создаёт и не закрывает.
+        /// </summary>
+        private static string RemarkWindowNote(int count) =>
+            "Если клиент покажет окно «Создание замечания» (модуль вашей организации), оно придёт на каждое из " +
+            Math.Min(count, RemarkChunk) + " замечаний подряд: «Сохранить» принимает замечание, «Отмена» отклоняет их все";
+
+        /// <summary>Сколько замечаний уходит в одну запись; окно клиента, если оно есть, открывается на каждое замечание записи.</summary>
+        private const int RemarkChunk = 20;
+
+        /// <summary>Дольше этого запись «висела» в клиенте: человек работал с окном, а не клиент просто записал.</summary>
+        private static readonly TimeSpan WindowSeen = TimeSpan.FromSeconds(2);
+
         private async Task<WriteOutcome> ApplyAddRemarksAsync(RemarkPlan plan)
         {
             var timer = Stopwatch.StartNew();
             var results = new Dictionary<Guid, ChunkResult>();
             var stopped = false;
+            var stopReason = "остановлено после отклонения сервером";
+            var windowSeconds = 0;
             foreach (var repeat in plan.Items.Where(i => i.Duplicate))
                 results[repeat.RemarkId] = new ChunkResult { Result = "exists", Message = "такое замечание уже есть: не добавлено" };
-            foreach (var chunk in Chunks(plan.Items.Where(i => !i.Duplicate).ToList(), 20))
+            foreach (var chunk in Chunks(plan.Items.Where(i => !i.Duplicate).ToList(), RemarkChunk))
             {
                 if (stopped)
                 {
                     foreach (var item in chunk)
-                        results[item.RemarkId] = new ChunkResult { Result = "skipped", Message = "не выполнено: остановлено после отклонения сервером" };
+                        results[item.RemarkId] = new ChunkResult { Result = "skipped", Message = "не выполнено: " + stopReason };
                     continue;
                 }
 
+                var held = Stopwatch.StartNew();
                 try
                 {
                     await OnUi(() =>
@@ -750,20 +769,39 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     continue;
                 }
 
+                held.Stop();
+                // Если клиент держал запись дольше нескольких секунд, это работал человек в окне модуля организации (одно такое окно на замечание).
+                var wasHeld = held.Elapsed > WindowSeen;
+                if (wasHeld)
+                    windowSeconds += (int)held.Elapsed.TotalSeconds;
+
                 var settled = await WaitSettledAsync(chunk.Select(i => i.RemarkId).ToArray(), o => o.Attributes.ContainsKey("markups")).ConfigureAwait(false);
                 foreach (var pair in settled)
                 {
                     // «В очереди отправки клиента» модель пересказывала как «подтвердите карточку»; на деле замечание может вовсе не создаться.
                     if (pair.Value.Result == "unconfirmed")
-                        pair.Value.Message = "сервер не подтвердил замечание за " + (int)(30 + chunk.Count * 0.5) + " с: оно могло не создаться (клиент мог открыть окно «Создание замечания» и ждёт человека, или нет связи с сервером)";
+                        pair.Value.Message = wasHeld
+                            ? "замечание не появилось: клиент держал запись " + (int)held.Elapsed.TotalSeconds + " с (окно «Создание замечания»), потом сервер ничего не подтвердил за " + (int)(30 + chunk.Count * 0.5) + " с. Если окно закрыли кнопкой «Отмена», модуль организации отклонил все замечания записи"
+                            : "сервер не подтвердил замечание за " + (int)(30 + chunk.Count * 0.5) + " с: оно могло не создаться (окно «Создание замечания» ещё открыто, нет связи с сервером или запись отклонена модулем клиента)";
                     results[pair.Key] = pair.Value;
                 }
-                stopped = settled.Values.Any(r => r.Result == "rejected");
+                if (settled.Values.Any(r => r.Result == "rejected"))
+                    stopped = true;
+                else if (settled.Values.Any(r => r.Result == "unconfirmed"))
+                {
+                    // Следующая запись открыла бы окна клиента заново, а человек их, судя по всему, не принял.
+                    stopped = true;
+                    stopReason = "прошлая запись не подтверждена, повтор открыл бы окна клиента заново";
+                }
             }
             var outcome = BulkOutcome(ReportItems(plan.Items, i => i.RemarkId, i => i.Label), results, timer);
             if (results.Values.Any(r => r.Result == "unconfirmed"))
                 outcome.Message = (outcome.Message == null ? "" : outcome.Message + ". ") +
-                                  "Не говори пользователю, что замечания нарисованы: сначала get_remarks по документу покажет, что есть на деле. Если на экране окно «Создание замечания», пользователь заполняет или закрывает его сам";
+                                  "Не говори пользователю, что замечания нарисованы: их, скорее всего, нет. " +
+                                  (windowSeconds > 0
+                                      ? "Клиент показывал окно «Создание замечания» (модуль организации): спроси, нажал ли пользователь в нём «Сохранить» или «Отмена» (отмена отклоняет все замечания записи). "
+                                      : "Если на экране окно «Создание замечания», пользователь должен нажать в нём «Сохранить» или «Отмена». ") +
+                                  "Проверь get_remarks по документу и не повторяй add_remarks, пока не выяснишь: повтор откроет окна заново";
             return outcome;
         }
     }
