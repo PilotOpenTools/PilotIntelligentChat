@@ -520,7 +520,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                                 throw new PilotToolException("вхождения №" + item.Occurrence + " нет: найдено " + hits.Count);
                             var hit = hits[item.Occurrence];
                             markups.Add(MarkupBuilder.TextDecoration(markups.Count + 1, hit.Page, hit.X, hit.Y, hit.Width, hit.FontSize * 1.2, item.Style, item.Color, sizes[hit.Page - 1].Height));
-                            parts.Add(item.Style + " «" + Short(item.Find, 30) + "» стр. " + hit.Page);
+                            parts.Add(item.Style + " " + MarkupBuilder.DescribeColor(item.Color) + " «" + Short(item.Find, 30) + "» стр. " + hit.Page);
                         }
                         foreach (var shape in item.Shapes)
                         {
@@ -528,7 +528,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                                 throw new PilotToolException("страницы " + shape.Page + " нет: в документе " + sizes.Count);
                             var pageSize = sizes[shape.Page - 1];
                             markups.Add(MarkupBuilder.Build(markups.Count + 1, MarkupBuilder.ToPixels(shape, request.Scale, pageSize.Width, pageSize.Height), request.Scale, pageSize.Height));
-                            parts.Add(shape.Shape + " стр. " + shape.Page);
+                            parts.Add(shape.Shape + " " + MarkupBuilder.DescribeColor(shape.Color) + " стр. " + shape.Page);
                         }
 
                         var ticks = versionUtc.Ticks;
