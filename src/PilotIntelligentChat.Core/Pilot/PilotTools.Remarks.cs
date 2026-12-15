@@ -74,9 +74,10 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры: пиксели get_page_image или доли" },
                 ["type"] = Str("Тип замечания, по умолчанию doc_issue"),
                 ["file"] = Str("Файл, как у get_page_image"),
+                ["attributes"] = new JObject { ["type"] = "object", ["description"] = "Поля типа замечания: имя → значение" },
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (слово, не предложение; как в doc_text) и comment. К картинке (фото, план, чертёж): shapes в пикселях get_page_image с теми же page и scale. Пачкой: set (id, comment, find, context, page, style, color).",
+                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (как в doc_text) и comment. К картинке (фото, план): shapes в пикселях get_page_image с теми же page и scale. Пачкой: set (колонки как у items).",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },
@@ -86,7 +87,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 }), AddRemarksAsync);
         }
 
-        private const string RemarkColors = "Цвет: red, green, blue, yellow, orange, purple, black, gray и т. п. или #RRGGBB";
+        private const string RemarkColors = "Цвет: red, green, blue, yellow, orange, purple, black, gray или #RRGGBB";
         private const int MaxRemarkItems = 200;
 
         private async Task<McpToolResult> AddRemarksAsync(JObject args, CancellationToken ct)
@@ -169,6 +170,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 Color = Optional(token, "color") ?? "red",
                 TypeName = Optional(token, "type"),
                 File = Optional(token, "file"),
+                Attributes = Attributes(token),
             };
             if (token["shapes"] is JArray shapes)
             {

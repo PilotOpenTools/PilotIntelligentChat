@@ -316,6 +316,33 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Add_remarks_passes_the_remark_fields_of_each_remark()
+        {
+            var (tools, gateway, _) = Create();
+
+            await Call(tools, "add_remarks", new JObject
+            {
+                ["items"] = new JArray(
+                    new JObject { ["id"] = _document.ToString(), ["find"] = "а", ["attributes"] = new JObject { ["content"] = "первое", ["gip"] = "Иванов И. И." } },
+                    new JObject { ["id"] = _document.ToString(), ["find"] = "б" }),
+            });
+
+            Assert.Equal("первое", gateway.LastRemarks.Items[0].Attributes["content"]);
+            Assert.Equal("Иванов И. И.", gateway.LastRemarks.Items[0].Attributes["gip"]);
+            Assert.Empty(gateway.LastRemarks.Items[1].Attributes);
+        }
+
+        [Fact]
+        public void Add_remarks_offers_the_fields_of_the_remark_type_per_remark()
+        {
+            var (tools, _, _) = Create();
+
+            var add = tools.ListTools().Single(t => t.Name == "add_remarks");
+
+            Assert.NotNull(add.InputSchema["properties"]["items"]["items"]["properties"]["attributes"]);
+        }
+
+        [Fact]
         public void Add_remarks_asks_for_the_wrong_word_only_and_offers_context()
         {
             var (tools, _, _) = Create();
