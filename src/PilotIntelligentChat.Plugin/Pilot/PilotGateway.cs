@@ -327,6 +327,9 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 case double d: builder.SetAttribute(name, d); break;
                 case decimal m: builder.SetAttribute(name, m); break;
                 case DateTime dt: builder.SetAttribute(name, dt); break;
+                case int[] units: builder.SetAttribute(name, units); break;
+                case string[] texts: builder.SetAttribute(name, texts); break;
+                case Guid id: builder.SetAttribute(name, id); break;
                 default: throw new PilotToolException("Этот тип значения модуль не записывает");
             }
         }

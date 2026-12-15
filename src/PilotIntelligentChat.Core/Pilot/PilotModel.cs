@@ -498,6 +498,9 @@ namespace PilotIntelligentChat.Core.Pilot
 
         /// <summary>Имя файла документа (PDF или XPS), по которому заданы текст и пиксели; пусто: XPS, а если его нет, PDF (как у get_page_image).</summary>
         public string File { get; set; }
+
+        /// <summary>Поля замечания (имя или заголовок атрибута типа → значение). Нужны, если у типа замечания есть обязательные поля.</summary>
+        public IDictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>();
     }
 
     public sealed class RemarkRequest
