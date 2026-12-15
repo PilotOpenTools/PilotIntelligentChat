@@ -217,6 +217,22 @@ namespace PilotIntelligentChat.Markup
             return rgb == 0 ? unchecked((int)0xFF000000) : rgb;
         }
 
+        /// <summary>
+        /// Цвет для карточки подтверждения в чате: код и, если цвет задан именем, имя в скобках («#FFFF00 (yellow)»). Карточка рисует образец цвета перед
+        /// #RRGGBB и #AARRGGBB, так что пользователь видит, каким цветом будет замечание, ещё до нажатия «Подтвердить». Полностью прозрачный остаётся словом.
+        /// </summary>
+        public static string DescribeColor(string color)
+        {
+            var text = (color ?? "").Trim();
+            var value = ParseColor(text);
+            if (value == 0)
+                return "transparent";
+            var argb = unchecked((uint)value);
+            var alpha = argb >> 24;
+            var code = alpha == 0 || alpha == 0xFF ? "#" + (argb & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture) : "#" + argb.ToString("X8", CultureInfo.InvariantCulture);
+            return text.StartsWith("#", StringComparison.Ordinal) ? code : code + " (" + text.ToLowerInvariant() + ")";
+        }
+
         /// <summary>Цвет стиля в текст: «transparent» для 0, #AARRGGBB при ненулевой прозрачности, иначе #RRGGBB.</summary>
         public static string FormatColor(int c) => c == 0 ? "transparent" : ((uint)c >> 24) != 0 ? "#" + ((uint)c).ToString("X8", CultureInfo.InvariantCulture) : "#" + c.ToString("X6", CultureInfo.InvariantCulture);
 

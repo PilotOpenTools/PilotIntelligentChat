@@ -155,6 +155,36 @@ namespace PilotIntelligentChat.Core.Tests
         public void Colours_are_shown_back_in_text(int value, string expected) =>
             Assert.Equal(expected, MarkupBuilder.FormatColor(value));
 
+        [Theory]
+        [InlineData("yellow", "#FFFF00 (yellow)")]
+        [InlineData("Orange", "#FF8C00 (orange)")]
+        [InlineData("black", "#000000 (black)")]
+        [InlineData("#ff0000", "#FF0000")]
+        [InlineData("#FF000000", "#000000")]
+        [InlineData("#80FF8800", "#80FF8800")]
+        [InlineData("#00FF0000", "transparent")]
+        public void The_card_gets_the_code_of_the_colour_and_the_name_when_there_was_one(string text, string expected) =>
+            Assert.Equal(expected, MarkupBuilder.DescribeColor(text));
+
+        [Fact]
+        public void The_colour_for_the_card_is_the_one_that_is_stored()
+        {
+            // Образец в карточке и цвет в замечании берутся из одного разбора: «какой код показали, такой и запишется».
+            foreach (var text in new[] { "red", "green", "blue", "yellow", "orange", "purple", "pink", "black", "white", "gray", "cyan", "magenta", "#12AB34", "#80123456" })
+            {
+                var shown = MarkupBuilder.DescribeColor(text);
+                var code = shown.Split(' ')[0];
+                Assert.Equal(MarkupBuilder.ParseColor(text), MarkupBuilder.ParseColor(code));
+            }
+        }
+
+        [Fact]
+        public void An_unknown_colour_name_is_an_error_before_any_card()
+        {
+            var ex = Assert.Throws<ArgumentException>(() => MarkupBuilder.DescribeColor("зелёненький"));
+            Assert.Contains("red", ex.Message);
+        }
+
         // ---- упаковка и разбор ----
 
         [Fact]
