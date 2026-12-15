@@ -691,7 +691,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 lines.Add("Поля замечания: " + string.Join(" | ", fieldTexts.Take(2)) + (fieldTexts.Count > 2 ? " …" : ""));
             if (repeats > 0)
                 lines.Add("Уже есть, не добавляются повторно: " + repeats);
-            if (fresh.Count > 0)
+            if (fresh.Count > 0 && _remarkWindowSeen)
                 lines.Add(RemarkWindowNote(fresh.Count));
             return new WritePlan
             {
@@ -703,12 +703,16 @@ namespace PilotIntelligentChat.Plugin.Pilot
         }
 
         /// <summary>
-        /// Предупреждение в карточке. Модули клиента (в tn_2 это Transneft.BlockGraphicsRemarksWithoutComments) перехватывают запись нового замечания и
-        /// открывают окно «Создание замечания» по одному на замечание; «Отмена» в любом из них отклоняет всю запись. Чат этого окна не создаёт и не закрывает.
+        /// Клиент уже показывал окно «Создание замечания» при записи замечаний в этом процессе. Модули клиента (в tn_2 это
+        /// Transneft.BlockGraphicsRemarksWithoutComments) перехватывают запись нового замечания и открывают окно по одному на замечание;
+        /// «Отмена» в любом из них отклоняет всю запись. Чат окна не создаёт и не закрывает; без такого модуля (проверено в tn_2 после
+        /// его удаления) окна нет, поэтому предупреждение в карточке появляется, только когда окно уже было.
         /// </summary>
+        private volatile bool _remarkWindowSeen;
+
         private static string RemarkWindowNote(int count) =>
-            "Если клиент покажет окно «Создание замечания» (модуль вашей организации), оно придёт на каждое из " +
-            Math.Min(count, RemarkChunk) + " замечаний подряд: «Сохранить» принимает замечание, «Отмена» отклоняет их все";
+            "Клиент уже показывал окно «Создание замечания» (модуль вашей организации): оно придёт на каждое из " +
+            Math.Min(count, RemarkChunk) + " замечаний подряд, «Сохранить» принимает замечание, «Отмена» отклоняет их все";
 
         /// <summary>Сколько замечаний уходит в одну запись; окно клиента, если оно есть, открывается на каждое замечание записи.</summary>
         private const int RemarkChunk = 20;
@@ -773,7 +777,10 @@ namespace PilotIntelligentChat.Plugin.Pilot
                 // Если клиент держал запись дольше нескольких секунд, это работал человек в окне модуля организации (одно такое окно на замечание).
                 var wasHeld = held.Elapsed > WindowSeen;
                 if (wasHeld)
+                {
                     windowSeconds += (int)held.Elapsed.TotalSeconds;
+                    _remarkWindowSeen = true;
+                }
 
                 var settled = await WaitSettledAsync(chunk.Select(i => i.RemarkId).ToArray(), o => o.Attributes.ContainsKey("markups")).ConfigureAwait(false);
                 foreach (var pair in settled)
@@ -789,6 +796,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
                     stopped = true;
                 else if (settled.Values.Any(r => r.Result == "unconfirmed"))
                 {
+                    _remarkWindowSeen = true;
                     // Следующая запись открыла бы окна клиента заново, а человек их, судя по всему, не принял.
                     stopped = true;
                     stopReason = "прошлая запись не подтверждена, повтор открыл бы окна клиента заново";
