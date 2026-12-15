@@ -4,9 +4,13 @@
 
 ## [Не выпущено]
 
+## [0.3.6] - 2026-12-15
+
+Общий чат NetIntelligentChat 0.1.10: образец цвета в карточке подтверждения.
+
 ### Изменено
 
-- Карточка подтверждения `add_remarks` называет цвет каждого замечания: код и, если цвет задан именем, имя (`highlight #FFFF00 (yellow) «слово» стр. 1`, `rectangle #FF0000 (red) стр. 1`). Раньше цвет в карточке не упоминался, и пользователь подтверждал замечание, не видя, каким цветом оно ляжет на документ. Перед кодом общий чат рисует образец цвета (со следующей версией NetIntelligentChat); `dryRun` показывает модели те же строки.
+- Карточка подтверждения `add_remarks` называет цвет каждого замечания: код и, если цвет задан именем, имя (`highlight #FFFF00 (yellow) «слово» стр. 1`, `rectangle #FF0000 (red) стр. 1`). Раньше цвет в карточке не упоминался, и пользователь подтверждал замечание, не видя, каким цветом оно ляжет на документ. Перед кодом общий чат рисует образец цвета (с NetIntelligentChat 0.1.10); `dryRun` показывает модели те же строки.
 
 ## [0.3.5] - 2026-12-14
 
@@ -200,7 +204,8 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.5...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.2...v0.3.3
