@@ -259,6 +259,9 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.StartsWith("   1| using Ascon.Pilot.ProjectionsRepository;", (string)first["script"]);
             Assert.Equal(10, ((string)first["script"]).Split('\n').Length);
             Assert.Contains("from=11", (string)first["next"]);
+            Assert.Equal(11, (int)first["nextFrom"]);
+            Assert.Equal(10, first["lines"].Count());
+            Assert.Equal("using Ascon.Pilot.ProjectionsRepository;", (string)first["lines"][0]);
             Assert.StartsWith("  11| ", (string)next["script"]);
             Assert.True((int)first["totalLines"] > 50);
         }
@@ -276,6 +279,7 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.DoesNotContain("using Ascon", (string)first["xml"]);
             Assert.Equal(1500, ((string)first["xml"]).Length);
             Assert.Contains("offset=1500", (string)first["next"]);
+            Assert.Equal(1500, (int)first["nextOffset"]);
             Assert.NotEqual((string)first["xml"], (string)second["xml"]);
         }
 

@@ -37,6 +37,8 @@ namespace PilotIntelligentChat.Core.Pilot
 
     public sealed class ObjectBrief
     {
+        public int? Children { get; set; }
+        public int? Files { get; set; }
         public Guid Id { get; set; }
         public string Name { get; set; }
         public string Type { get; set; }

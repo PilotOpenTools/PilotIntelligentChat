@@ -4,9 +4,13 @@
 
 ## В файле модуля `PilotIntelligentChat.ext2.dll`
 
+- Для хранения таблиц вшиты `NetIntelligentChat.Parquet` (Apache-2.0, mahach666), Parquet.Net 5.3.0 (MIT, Ivan Gavryliuk), IronCompress 1.6.3 (Apache-2.0, Ivan Gavryliuk), Snappier 1.1.6 (BSD-3-Clause, © 2011–2020 Google, Inc. and Snappier Authors) и ZstdSharp.Port 0.8.1 (MIT, © 2024 Oleg Stepanischev).
+- Дополнительные зависимости Microsoft (MIT, © Microsoft Corporation) включают Microsoft.IO.RecyclableMemoryStream 3.0.1, Microsoft.Bcl.AsyncInterfaces 9.0.21, System.IO.Pipelines, System.Text.Json и System.Text.Encodings.Web 9.0.10, System.Threading.Tasks.Extensions 4.6.3 и System.ValueTuple 4.5.0.
+
+- Для Code Mode в модуль вшиты [Jint](https://github.com/sebastienros/jint) 4.18.2 (BSD-2-Clause, © Sebastien Ros) и [Acornima](https://github.com/adams85/acornima) 1.9.1 (BSD-3-Clause, © Adam Simon).
 - [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) (пакеты `NetIntelligentChat.Core` и `NetIntelligentChat.Sources`): Apache-2.0, автор mahach666. Исходники пакета компилируются в сборку модуля.
 - [PdfPig](https://github.com/UglyToad/PdfPig) 0.1.16 (`UglyToad.PdfPig`, `.Core`, `.Fonts`, `.Tokenization`, `.Tokens`, `.DocumentLayoutAnalysis`, `.Package`): Apache-2.0. Сборки вшиты в модуль ресурсами и используются для чтения текста PDF только тогда, когда клиент не нашёл подходящую версию сам.
-- Библиотеки совместимости Microsoft, которые нужны PdfPig на .NET Framework: `Microsoft.Bcl.HashCode` 6.0.0, `System.Buffers` 4.6.0, `System.Memory` 4.6.0, `System.Numerics.Vectors` 4.6.0, `System.Runtime.CompilerServices.Unsafe` 6.1.0. Лицензия MIT, © Microsoft Corporation, [licenses/MIT.txt](licenses/MIT.txt). Вшиты так же, как PdfPig.
+- Библиотеки совместимости Microsoft, которые нужны PdfPig на .NET Framework: `Microsoft.Bcl.HashCode` 6.0.0, `System.Buffers` 4.6.0, `System.Memory` 4.6.0, `System.Numerics.Vectors` 4.6.0, `System.Runtime.CompilerServices.Unsafe` 6.1.2. Лицензия MIT, © Microsoft Corporation, [licenses/MIT.txt](licenses/MIT.txt). Вшиты так же, как PdfPig.
 - Образцы отчётов `.repx` (15 файлов в `src/PilotIntelligentChat.Core/Reports/Samples`) взяты из проекта [PilotMCP](https://github.com/PilotOpenTools/PilotMCP): Apache-2.0.
 
 ## В папке `bridge` архива модуля

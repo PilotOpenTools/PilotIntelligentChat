@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Ascon.Pilot.SDK;
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Tools;
 using NetIntelligentChat.Wpf;
 using NetIntelligentChat.Wpf.Hosting;
 using PilotIntelligentChat.Core.Pilot;
@@ -108,7 +109,9 @@ namespace PilotIntelligentChat.Plugin.Hosting
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo, extra),
                     services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy))
                 .Defaults(PilotDefaults.FirstRun)
-                .StandardModules();
+                .StandardModules()
+                .Module(new PilotCodeModeModule())
+                .UseCodeMode(new CodeModeOptions { MaxToolCalls = 32, MaxResultChars = 16000 });
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());
 #endif

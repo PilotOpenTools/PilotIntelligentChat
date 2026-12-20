@@ -47,7 +47,7 @@ namespace PilotIntelligentChat.Core.Pilot
 
             var shape = new JObject
             {
-                ["shape"] = Str("rectangle, ellipse (x,y центр), triangle, arrow (x,y остриё, хвост +width,+height), line, polyline, polygon, ink, point"),
+                ["shape"] = Str("rectangle (x,y левый верх), ellipse (x,y центр), triangle, arrow (x,y остриё, хвост +width,+height), line, polyline, polygon, ink, point"),
                 ["unit"] = Str("px (по умолчанию) или fraction: доли 0-1"),
                 ["x"] = new JObject { ["type"] = "number" },
                 ["y"] = new JObject { ["type"] = "number" },
@@ -74,10 +74,10 @@ namespace PilotIntelligentChat.Core.Pilot
                 ["shapes"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = shape, ["required"] = new JArray("shape") }, ["description"] = "Фигуры: пиксели get_page_image или доли" },
                 ["type"] = Str("Тип замечания, по умолчанию doc_issue"),
                 ["file"] = Str("Файл, как у get_page_image"),
-                ["attributes"] = new JObject { ["type"] = "object", ["description"] = "Поля типа замечания: имя → значение" },
+                ["attributes"] = new JObject { ["type"] = "object", ["description"] = "Имя → значение. При remark-required-attributes спроси значения у пользователя." },
             };
             yield return WriteTool(g, "add_remarks",
-                "Нарисовать замечания на PDF и XPS (до " + MaxRemarkItems + " за вызов, одна карточка). К тексту: find (как в doc_text) и comment. К картинке (фото, план): shapes в пикселях get_page_image с теми же page и scale. Пачкой: set (колонки как у items).",
+                "Замечания PDF/XPS (до " + MaxRemarkItems + ", одна карточка). Текст: find из doc_text и comment. Фигуры: shapes в пикселях get_page_image с теми же page и scale. Набор set как items. Проверь get_remarks. При «не подтверждено» уточни решение до повтора.",
                 Schema(new JObject
                 {
                     ["items"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object", ["properties"] = item, ["required"] = new JArray("id") }, ["description"] = "Замечания" },

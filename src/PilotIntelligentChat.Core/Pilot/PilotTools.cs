@@ -379,6 +379,8 @@ namespace PilotIntelligentChat.Core.Pilot
             if (table.Total > table.Rows.Count)
                 notes.Add("Сервер нашёл " + table.Total + ", в наборе " + table.Rows.Count + ": сузь условия или подними max");
             var json = DataSetPublisher.Publish(table.Columns, table.Rows, title, previewRows, notes.Count == 0 ? null : string.Join(". ", notes));
+            if (table.Total > table.Rows.Count)
+                json["sourceTotal"] = table.Total;
             return McpToolResult.Ok(json.ToString(Newtonsoft.Json.Formatting.None));
         }
 

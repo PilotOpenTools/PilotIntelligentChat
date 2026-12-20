@@ -361,6 +361,7 @@ namespace PilotIntelligentChat.Core.Pilot
                 answer["page"] = page;
             if (offset > 0)
                 answer["offset"] = offset;
+            answer["nextOffset"] = offset + slice.Length < total ? (JToken)(offset + slice.Length) : JValue.CreateNull();
             if (offset + slice.Length < total)
                 answer["next"] = "Дальше: offset=" + (offset + slice.Length);
             if (!string.IsNullOrEmpty(content.Note))

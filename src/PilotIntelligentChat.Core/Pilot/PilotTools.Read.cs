@@ -20,28 +20,27 @@ namespace PilotIntelligentChat.Core.Pilot
             const string g = PilotToolGroups.Read;
 
             yield return ReadTool(g, "whoami",
-                "Текущий пользователь клиента Pilot: логин, имя, должности, databaseId (id базы, не объекта) и rootId (корневой объект дерева, с него начинай get_children).",
+                "Текущий пользователь Pilot, должности, databaseId (база) и rootId (корень для get_children).",
                 Schema(new JObject()),
                 async (args, ct) => McpToolResult.Ok(await _gateway.GetCurrentUserAsync(ct).ConfigureAwait(false)));
 
             yield return ReadTool(g, "search_objects",
-                "Поиск объектов Pilot по словам, типу, папке, автору, состоянию, датам, значениям атрибутов и размеру файлов. Нужно хотя бы одно условие. " +
-                "До 2000 объектов: в ответе первые строки и набор sN, дальше работай с ним (set_view, set_transform, set_export, get_objects).",
+                "Поиск Pilot по одному или нескольким условиям. До 2000 объектов в наборе sN для set_view, set_transform, set_export, get_objects.",
                 SearchSchema(), SearchObjectsAsync);
 
             yield return ReadTool(g, "get_object",
-                "Объект по id: тип, атрибуты, родитель, файлы (с md5), состояние, блокировка, подписчики. include добавляет разделы одним вызовом: path, children, relations, access, history.",
-                Schema(new JObject { ["id"] = Str("GUID объекта"), ["include"] = StrList("path, children, relations, access, history") }, "id"),
+                "Карточка: type, parentId, children (число детей), атрибуты, файлы (md5), состояние, блокировка, подписчики.",
+                Schema(new JObject { ["id"] = Str("GUID объекта"), ["include"] = StrList("path, children (список до 50), relations, access, history") }, "id"),
                 GetObjectAsync);
 
             var many = new JObject();
             AddObjectSelectors(many);
             AddProjection(many);
             yield return ReadTool(g, "get_objects",
-                "Много объектов сразу (до " + MaxObjectsPerCall + "): по ids или из набора. Колонки: служебные поля и атрибуты. Ответ набором sN. Используй вместо цикла get_object.",
+                "До " + MaxObjectsPerCall + " объектов по ids или набору. Выбери fields и attributes. Вместо цикла get_object.",
                 Schema(many), GetObjectsAsync);
 
-            yield return ReadTool(g, "get_children", "Дочерние объекты: id, название, имя и заголовок типа. Для глубокого обхода используй walk_tree.",
+            yield return ReadTool(g, "get_children", "Прямые дети в items: id, name, type, typeTitle, children и files (числа). Для глубокого обхода используй walk_tree.",
                 Schema(new JObject { ["id"] = Str(), ["max"] = Num("До 200, по умолчанию 50") }, "id"),
                 async (args, ct) => McpToolResult.Ok(await _gateway.GetChildrenAsync(GuidArg(args, "id"), Clamp(Int(args, "max", 50), 1, 200), ct).ConfigureAwait(false)));
 
@@ -54,7 +53,7 @@ namespace PilotIntelligentChat.Core.Pilot
             };
             AddProjection(walk);
             yield return ReadTool(g, "walk_tree",
-                "Поддерево обходом в ширину: потомки до глубины depth таблицей (колонка level), набором sN. Для структуры проекта, пустых папок, подсчёта по уровням.",
+                "Потомки до глубины depth обходом в ширину. Набор sN с колонкой level.",
                 Schema(walk), WalkTreeAsync);
 
             yield return ReadTool(g, "get_path", "Путь объекта от корня базы: названия и id предков.",
@@ -65,8 +64,21 @@ namespace PilotIntelligentChat.Core.Pilot
                 Schema(new JObject { ["name"] = Str("Имя типа") }, "name"),
                 async (args, ct) => McpToolResult.Ok(await _gateway.GetTypeAsync(Required(args, "name"), ct).ConfigureAwait(false)));
 
+            yield return ReadTool(g, "get_type_schema",
+                "По GUID объекта: attributes[{name,title,type,obligatory,service}]. По имени типа: get_type({name}).",
+                Schema(new JObject { ["id"] = Str("GUID объекта") }, "id"),
+                async (args, ct) =>
+                {
+                    if (!Guid.TryParse(Required(args, "id"), out var id) || id == Guid.Empty)
+                        throw new PilotToolException("Укажи GUID объекта в id. Для имени типа вызови get_type({name}).");
+                    var obj = await _gateway.GetObjectAsync(id, ct).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(obj.Type))
+                        throw new PilotToolException("У объекта нет доступного типа.");
+                    return McpToolResult.Ok(await _gateway.GetTypeAsync(obj.Type, ct).ConfigureAwait(false));
+                });
+
             yield return ReadTool(g, "list_types",
-                "Типы объектов базы в виде «имя: заголовок». Типов много, поэтому ищи нужный по части имени или заголовка через filter (например «проект», «задани», «документ»).",
+                "Типы по части имени или заголовка (filter). Возвращает словарь types.",
                 Schema(new JObject { ["filter"] = Str("Часть имени или заголовка типа"), ["max"] = Num("До 300, по умолчанию 60") }),
                 async (args, ct) => McpToolResult.Ok(CompactTypes(await _gateway.ListTypesAsync(ct).ConfigureAwait(false), (string)args["filter"], Clamp(Int(args, "max", 60), 1, 300))));
 

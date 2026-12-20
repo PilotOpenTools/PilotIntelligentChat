@@ -431,7 +431,11 @@ namespace PilotIntelligentChat.Plugin.Pilot
         private static ObjectBrief Brief(IDataObject o) =>
             o.State == DataState.NonExistent
                 ? new ObjectBrief { Id = o.Id, Missing = true }
-                : new ObjectBrief { Id = o.Id, Name = NameOf(o), Type = o.Type?.Name, TypeTitle = o.Type?.Title };
+                : new ObjectBrief
+                {
+                    Id = o.Id, Name = NameOf(o), Type = o.Type?.Name, TypeTitle = o.Type?.Title,
+                    Children = o.Children.Count, Files = o.Files.Count,
+                };
 
         private ObjectDetails Describe(IDataObject o) => new ObjectDetails
         {

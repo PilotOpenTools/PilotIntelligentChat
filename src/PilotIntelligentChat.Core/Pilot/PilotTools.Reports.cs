@@ -314,6 +314,8 @@ namespace PilotIntelligentChat.Core.Pilot
                     var shown = lines.Skip(from - 1).Take(count).ToList();
                     answer["totalLines"] = lines.Length == 1 && lines[0].Length == 0 ? 0 : lines.Length;
                     answer["from"] = from;
+                    answer["lines"] = new JArray(shown);
+                    answer["nextFrom"] = from - 1 + shown.Count < lines.Length ? (JToken)(from + shown.Count) : JValue.CreateNull();
                     answer["script"] = string.Join("\n", shown.Select((l, i) => (from + i).ToString(CultureInfo.InvariantCulture).PadLeft(4) + "| " + l));
                     if (from - 1 + shown.Count < lines.Length)
                         answer["next"] = "Дальше: from=" + (from + shown.Count);
@@ -326,7 +328,8 @@ namespace PilotIntelligentChat.Core.Pilot
                     answer["totalChars"] = text.Length;
                     answer["offset"] = offset;
                     answer["xml"] = offset >= text.Length ? "" : text.Substring(offset, Math.Min(limit, text.Length - offset));
-                    if (offset + limit < text.Length)
+                    answer["nextOffset"] = offset < text.Length - limit ? (JToken)(offset + limit) : JValue.CreateNull();
+                    if (offset < text.Length - limit)
                         answer["next"] = "Дальше: offset=" + (offset + limit);
                 }
                 else if (part.StartsWith("element:", StringComparison.OrdinalIgnoreCase))
