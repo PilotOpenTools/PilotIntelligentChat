@@ -1,9 +1,9 @@
 <Project>
 
   <PropertyGroup>
-    <Version>0.3.6</Version>
-    <!-- Версия общего чата (пакеты NetIntelligentChat.Core и NetIntelligentChat.Sources на nuget.org): одна на все проекты -->
-    <NicVersion>0.1.10</NicVersion>
+    <Version>0.3.7</Version>
+    <!-- Одна версия пакетов NetIntelligentChat.Core, NetIntelligentChat.Sources и NetIntelligentChat.Parquet для всех проектов -->
+    <NicVersion>0.1.14</NicVersion>
     <Authors>mahach666</Authors>
     <Copyright>Copyright (c) 2026 mahach666</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

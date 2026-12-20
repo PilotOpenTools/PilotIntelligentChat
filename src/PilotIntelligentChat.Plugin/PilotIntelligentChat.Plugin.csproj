@@ -48,6 +48,7 @@
        Мост для внешних движков (nic-bridge.exe) пакет кладёт в подпапку bridge рядом со сборкой. -->
   <ItemGroup>
     <PackageReference Include="NetIntelligentChat.Sources" Version="$(NicVersion)" PrivateAssets="all" />
+    <PackageReference Include="NetIntelligentChat.Parquet" Version="$(NicVersion)" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

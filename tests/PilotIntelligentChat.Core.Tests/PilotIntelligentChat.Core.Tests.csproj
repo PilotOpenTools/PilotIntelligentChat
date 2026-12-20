@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\src\PilotIntelligentChat.Plugin\Hosting\PilotProfile.cs" Link="Hosting\PilotProfile.cs" />
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Core\PilotIntelligentChat.Core.csproj" />
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Markup\PilotIntelligentChat.Markup.csproj" />
     <ProjectReference Include="..\..\src\PilotIntelligentChat.Pdf\PilotIntelligentChat.Pdf.csproj" />

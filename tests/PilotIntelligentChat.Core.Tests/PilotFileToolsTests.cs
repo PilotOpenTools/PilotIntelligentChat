@@ -286,6 +286,8 @@ namespace PilotIntelligentChat.Core.Tests
             Assert.Equal(500, ((string)first["text"]).Length);
             Assert.Equal(1200, (int)first["chars"]);
             Assert.Equal("Дальше: offset=500", (string)first["next"]);
+            Assert.Equal(500, (int)first["nextOffset"]);
+            Assert.Equal(JTokenType.Null, second["nextOffset"].Type);
             Assert.Equal(200, ((string)second["text"]).Length);
             Assert.Null(second["next"]);
         }
