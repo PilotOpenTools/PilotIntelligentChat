@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Version>0.3.7</Version>
+    <Version>0.3.8</Version>
     <!-- Одна версия пакетов NetIntelligentChat.Core, NetIntelligentChat.Sources и NetIntelligentChat.Parquet для всех проектов -->
     <NicVersion>0.1.14</NicVersion>
     <Authors>mahach666</Authors>

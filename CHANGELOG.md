@@ -4,6 +4,13 @@
 
 ## [Не выпущено]
 
+## [0.3.8] - 2026-12-20
+
+### Исправлено
+
+- Исправлена загрузка чата в Pilot. В версии 0.3.7 после установки мог отсутствовать пункт «PilotOpenTools → Чат с ИИ». Теперь Jint и Acornima поставляются рядом с плагином. При упаковке на Windows проверяется загрузка меню через MEF до запуска чата.
+- Для обновления через Pilot Launcher закройте клиент Pilot, обновите список версий, нажмите «Обновить» рядом с PilotIntelligentChat и снова запустите клиент.
+
 ## [0.3.7] - 2026-12-20
 
 ### Добавлено
@@ -218,7 +225,8 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.7...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.8...HEAD
+[0.3.8]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.4...v0.3.5

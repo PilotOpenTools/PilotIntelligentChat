@@ -79,9 +79,9 @@ PilotIntelligentChat и PilotMCP используют одну политику 
 - Журнал (`model-request`, `tool-call`, `turn-cancelled`) содержит время, размеры и токены, но не тексты и не аргументы.
 - Ошибки HTTP переводятся в понятные подсказки (401 и 403: ключ, 404: адрес или модель, 429: лимит, 400 и 422: модель не поддерживает инструменты, 5xx: сбой у поставщика).
 - Прокси берётся из системных настроек с учётными данными по умолчанию, TLS 1.2 включается добавочно, если он выключен в процессе клиента.
-- Агент использует `HttpClient` и Newtonsoft.Json клиента. Jint и Acornima для Code Mode загружаются из ресурсов модуля через `EmbeddedLibraries`, если клиент сам не нашёл подходящие сборки.
+- Агент использует `HttpClient` и Newtonsoft.Json клиента. При поиске экспортов MEF вызывает `Assembly.GetTypes()` до создания `ChatMainMenu`. Уже на этом этапе нужен Jint для Code Mode, поэтому он и его парсер Acornima лежат рядом с плагином. Загрузчик остальных встроенных библиотек `EmbeddedLibraries` подключается при запуске хоста.
 
-Родные протоколы Anthropic и Gemini в версии 0.3.7 не реализованы: их можно использовать через шлюз с OpenAI-совместимым API.
+Родные протоколы Anthropic и Gemini в версии 0.3.8 не реализованы: их можно использовать через шлюз с OpenAI-совместимым API.
 
 ## Внешние движки (необязательно)
 
@@ -101,9 +101,9 @@ PilotIntelligentChat и PilotMCP используют одну политику 
 
 ## Установка и обновление в клиенте
 
-Клиент находит `*.ext2.dll` в папке модулей. В поставке: `PilotIntelligentChat.ext2.dll`, `PilotIntelligentChat.ext2.pdb` и `bridge\` (`nic-bridge.exe`, его `.config` и Newtonsoft.Json.dll). Библиотеки SDK Pilot и Newtonsoft.Json клиента в папку не копируются (`ExcludeAssets=runtime`): клиент грузит свои.
+Клиент находит `*.ext2.dll` в папке модулей. Рядом с `PilotIntelligentChat.ext2.dll` поставляются `Jint.dll`, `Acornima.dll` и `bridge\` (`nic-bridge.exe`, его `.config` и Newtonsoft.Json.dll). Отладочная сборка также копирует `.pdb`. SDK Pilot и Newtonsoft.Json для самого плагина предоставляет клиент.
 
-## Известные ограничения версии 0.3.7
+## Известные ограничения версии 0.3.8
 
 - Инструменты Pilot перечислены в [tools.md](tools.md). `doc_text` читает txt, csv, json, xml, html, docx, pptx, xlsx и xps; разбора PDF нет.
 - В SDK 26.20 нет административного API (типы, пользователи, автоматизации): модуль только читает типы.

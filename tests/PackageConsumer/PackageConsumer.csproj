@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.3.7" />
+    <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.3.8" />
   </ItemGroup>
 
 </Project>

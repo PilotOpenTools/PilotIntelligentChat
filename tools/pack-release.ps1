@@ -17,15 +17,23 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet pack завершился с кодом
 
 # Модуль клиента, как архив PilotLookUp.zip: файлы лежат прямо в корне архива, без внешней папки и без .pdb.
 # Такой архив можно распаковать в папку Development клиента или выбрать при загрузке расширения на сервер.
-# Состав: одна ext2-сборка, мост для внешних движков в подпапке bridge, лицензия и уведомления о сторонних компонентах.
+# MEF требуется Jint до запуска загрузчика встроенных библиотек чата.
 $out = Join-Path $root 'src/PilotIntelligentChat.Plugin/bin/Release/net48'
 $stage = Join-Path $artifacts 'stage'
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'bridge') | Out-Null
-Copy-Item (Join-Path $out 'PilotIntelligentChat.ext2.dll') $stage
+foreach ($name in 'PilotIntelligentChat.ext2.dll', 'Jint.dll', 'Acornima.dll') {
+    Copy-Item (Join-Path $out $name) $stage
+}
 Copy-Item (Join-Path $out 'bridge/*') (Join-Path $stage 'bridge') -Exclude *.pdb
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $stage
 Copy-Item licenses (Join-Path $stage 'licenses') -Recurse
 Get-ChildItem -Recurse $stage | Where-Object { -not $_.PSIsContainer } | Select-Object FullName, Length | Format-Table -AutoSize
+
+# Отдельный процесс .NET Framework без зависимостей из bin плагина, как при первом запуске Pilot.
+if ($env:OS -eq 'Windows_NT') {
+    powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot/test-plugin-load.ps1" -ModuleDir $stage
+    if ($LASTEXITCODE -ne 0) { throw 'MEF не смог загрузить меню чата из файлов релиза' }
+}
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipPath = Join-Path $artifacts 'PilotIntelligentChat.zip'

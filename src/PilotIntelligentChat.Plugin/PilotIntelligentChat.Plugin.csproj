@@ -67,11 +67,15 @@
     <EmbeddedResource Include="..\PilotIntelligentChat.Core\Reports\Samples\*.repx;..\PilotIntelligentChat.Core\Reports\Samples\*.frx" LogicalName="PilotIntelligentChat.ReportSamples.%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Сборки, которые NuGet копирует рядом с модулем (PdfPig и её зависимости), вшиваются ресурсами: в папке модуля остаётся один файл.
-       Достаёт их EmbeddedLibraries (событие AssemblyResolve) только если клиент не нашёл подходящую версию сам. -->
+  <!-- MEF читает типы Code Mode до запуска ChatMainMenu и подписки на AssemblyResolve.
+       Jint и его парсер нужны рядом с модулем. Остальные зависимости загружает EmbeddedLibraries. -->
+  <ItemGroup>
+    <StartupLibrary Include="Jint.dll;Acornima.dll" />
+  </ItemGroup>
   <Target Name="EmbedLibraries" BeforeTargets="AssignTargetPaths;GenerateAdditionalSources" DependsOnTargets="ResolveReferences">
     <ItemGroup>
       <LibraryToEmbed Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
+      <LibraryToEmbed Remove="@(StartupLibrary)" MatchOnMetadata="Filename" />
       <EmbeddedResource Include="@(LibraryToEmbed)" LogicalName="PilotIntelligentChat.Libs.%(Filename)%(Extension)" />
     </ItemGroup>
   </Target>
@@ -84,6 +88,7 @@
     </PropertyGroup>
     <ItemGroup>
       <ModuleFile Include="$(OutDir)PilotIntelligentChat.ext2.dll;$(OutDir)PilotIntelligentChat.ext2.pdb" />
+      <ModuleFile Include="@(StartupLibrary->'$(OutDir)%(Identity)')" />
       <BridgeOut Include="$(OutDir)bridge\*" />
     </ItemGroup>
     <Copy SourceFiles="@(ModuleFile)" DestinationFolder="$(DevDir)" ContinueOnError="true" />

@@ -6,7 +6,7 @@ using System.Reflection;
 namespace PilotIntelligentChat.Plugin.Hosting
 {
     /// <summary>
-    /// Подгружает вшитые сборки PdfPig, Jint и их зависимости, когда обычный поиск клиента их не нашёл или нашёл не ту версию.
+    /// Подгружает вшитые библиотеки, включая PdfPig, когда обычный поиск клиента их не нашёл или нашёл не ту версию.
     /// Событие AssemblyResolve срабатывает только после неудачи штатной загрузки, поэтому сборки, которые клиент уже держит сам, не подменяются.
     /// </summary>
     internal static class EmbeddedLibraries
