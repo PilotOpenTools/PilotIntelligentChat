@@ -30,7 +30,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             ProductId = ProductId,
             AppName = "Pilot",
             Title = Title,
-            Version = "0.3.8",
+            Version = "0.3.9",
             ToolServerName = "pilot",
             ProvidesExternalCodeMode = true,
             AutomationPrefix = "PilotChat",

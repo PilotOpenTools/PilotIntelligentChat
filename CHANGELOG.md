@@ -4,6 +4,10 @@
 
 ## [Не выпущено]
 
+## [0.3.9] - 2026-12-22
+
+- Обновлена библиотека Snappier с 1.1.6 до 1.3.3 в ядре и модуле Pilot, устранено предупреждение NuGet NU1903.
+
 - Обновлены пакеты NetIntelligentChat до 0.1.15. В ACP и внешнем HTTP MCP добавлены `search` и `execute` с отдельными наборами на каждый скрипт. Во всех режимах доступны `sleep` и `waitFor`.
 - Исправлен путь к исходникам контракта при использовании отдельного каталога пакетов NuGet.
 
@@ -228,7 +232,8 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.8...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.9...HEAD
+[0.3.9]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.5...v0.3.6

@@ -4,7 +4,7 @@
 
 ## В файле модуля `PilotIntelligentChat.ext2.dll`
 
-- Для хранения таблиц вшиты `NetIntelligentChat.Parquet` (Apache-2.0, mahach666), Parquet.Net 5.3.0 (MIT, Ivan Gavryliuk), IronCompress 1.6.3 (Apache-2.0, Ivan Gavryliuk), Snappier 1.1.6 (BSD-3-Clause, © 2011–2020 Google, Inc. and Snappier Authors) и ZstdSharp.Port 0.8.1 (MIT, © 2024 Oleg Stepanischev).
+- Для хранения таблиц вшиты `NetIntelligentChat.Parquet` (Apache-2.0, mahach666), Parquet.Net 5.3.0 (MIT, Ivan Gavryliuk), IronCompress 1.6.3 (Apache-2.0, Ivan Gavryliuk), Snappier 1.3.3 (BSD-3-Clause, © 2011–2020 Google, Inc. and Snappier Authors) и ZstdSharp.Port 0.8.1 (MIT, © 2024 Oleg Stepanischev).
 - Дополнительные зависимости Microsoft (MIT, © Microsoft Corporation) включают Microsoft.IO.RecyclableMemoryStream 3.0.1, Microsoft.Bcl.AsyncInterfaces 9.0.21, System.IO.Pipelines, System.Text.Json и System.Text.Encodings.Web 9.0.10, System.Threading.Tasks.Extensions 4.6.3 и System.ValueTuple 4.5.0.
 
 - Для Code Mode в модуль вшиты [Jint](https://github.com/sebastienros/jint) 4.18.2 (BSD-2-Clause, © Sebastien Ros) и [Acornima](https://github.com/adams85/acornima) 1.9.1 (BSD-3-Clause, © Adam Simon).
