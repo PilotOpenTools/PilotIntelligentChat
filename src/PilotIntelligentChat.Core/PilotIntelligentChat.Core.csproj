@@ -14,6 +14,7 @@
     <!-- Newtonsoft.Json приходит зависимостью пакета -->
     <PackageReference Include="NetIntelligentChat.Core" Version="$(NicVersion)" />
     <PackageReference Include="NetIntelligentChat.Parquet" Version="$(NicVersion)" />
+    <PackageReference Include="Snappier" Version="$(SnappierVersion)" />
   </ItemGroup>
 
   <!-- Образцы отчётов Pilot: ресурсы модуля (в Plugin те же файлы подключены с тем же LogicalName). -->

@@ -49,6 +49,7 @@
   <ItemGroup>
     <PackageReference Include="NetIntelligentChat.Sources" Version="$(NicVersion)" PrivateAssets="all" />
     <PackageReference Include="NetIntelligentChat.Parquet" Version="$(NicVersion)" PrivateAssets="all" />
+    <PackageReference Include="Snappier" Version="$(SnappierVersion)" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
