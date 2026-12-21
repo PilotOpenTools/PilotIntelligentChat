@@ -6,7 +6,7 @@
     пакета в CI. Реестр источников (ChatToolSourceRegistry) сюда не входит: он нужен только чату.
   -->
   <PropertyGroup>
-    <NicCore>$(NuGetPackageRoot)netintelligentchat.sources/$(NicVersion)/src/NetIntelligentChat.Core/</NicCore>
+    <NicCore>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))netintelligentchat.sources/$(NicVersion)/src/NetIntelligentChat.Core/</NicCore>
   </PropertyGroup>
 
   <ItemGroup>

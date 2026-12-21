@@ -14,7 +14,7 @@ using Newtonsoft.Json.Linq;
 
 namespace PilotIntelligentChat.Core.Pilot
 {
-    /// <summary>Формат ответов встроенного агента. Внешние MCP и ACP продолжают вызывать PilotTools напрямую.</summary>
+    /// <summary>Формат ответов в скриптах встроенного агента, ACP и внешнего MCP.</summary>
     public sealed class PilotCodeModeModule : IToolModule
     {
         private readonly string _storage;
@@ -24,6 +24,8 @@ namespace PilotIntelligentChat.Core.Pilot
         public PilotCodeModeModule(bool parquet) : this(parquet ? "true" : "false") { }
 
         public PilotCodeModeModule(string storage) => _storage = storage;
+
+        public static CodeModeOptions Options() => new CodeModeOptions { MaxToolCalls = 32, MaxResultChars = 16000 };
 
         public string Id => "pilot-code-mode";
 
@@ -36,6 +38,9 @@ namespace PilotIntelligentChat.Core.Pilot
             for (var i = 0; i < context.Providers.Count; i++)
             {
                 var provider = context.Providers[i];
+                // Во встроенном сеансе оборачивается весь каталог один раз.
+                if (provider is PilotExternalTools external)
+                    provider = external.Tools;
                 if (provider is PilotTools || provider is ToolSet sets && sets.AllTools.Any(t => t.Name == "set_view"))
                     context.Providers[i] = new StructuredTools(provider, context.DataSets);
             }

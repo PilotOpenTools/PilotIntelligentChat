@@ -60,6 +60,9 @@ namespace PilotIntelligentChat.Core.Pilot
 
         public event EventHandler ToolsChanged;
 
+        internal ToolSet CreateScriptSetTools(DataSetStore store) =>
+            DataSetTools.Create(store, null, _mode, _confirmations, _log);
+
         /// <summary>Все инструменты, в том числе скрытые в режиме «только чтение» и выключенными группами. Нужен документации и тестам.</summary>
         public IReadOnlyList<McpToolDefinition> AllTools => _all;
 
