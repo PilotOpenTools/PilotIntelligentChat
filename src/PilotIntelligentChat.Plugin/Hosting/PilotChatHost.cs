@@ -6,7 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Ascon.Pilot.SDK;
 using NetIntelligentChat.Core.Host;
-using NetIntelligentChat.Core.Tools;
+
 using NetIntelligentChat.Wpf;
 using NetIntelligentChat.Wpf.Hosting;
 using PilotIntelligentChat.Core.Pilot;
@@ -105,13 +105,13 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Surface(_surface)
                 .HostTheme(() => PilotTheme.PrefersDark(dialogs, name => Chat?.Log.Write("host-theme", new { pilot = name })))
                 .HostLanguage(() => PilotLanguage.Current(ui.Thread, name => Chat?.Log.Write("host-language", new { culture = name })))
-                .Tools(services => new PilotTools(
+                .Tools(services => new PilotExternalTools(new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo, extra),
-                    services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy))
+                    services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy)))
                 .Defaults(PilotDefaults.FirstRun)
                 .StandardModules()
                 .Module(new PilotCodeModeModule())
-                .UseCodeMode(new CodeModeOptions { MaxToolCalls = 32, MaxResultChars = 16000 });
+                .UseCodeMode(PilotCodeModeModule.Options());
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());
 #endif

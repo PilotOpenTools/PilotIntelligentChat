@@ -32,6 +32,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
             Title = Title,
             Version = "0.3.8",
             ToolServerName = "pilot",
+            ProvidesExternalCodeMode = true,
             AutomationPrefix = "PilotChat",
             SecretEnvironmentPrefixes = new[] { "PILOT_" },
             // Пункт «Без подтверждений» в списке режимов виден, только если пользователь сам разрешил его в настройках. Удаление, права и рассылки людям подтверждаются всё равно.

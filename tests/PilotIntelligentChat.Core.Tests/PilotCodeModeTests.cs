@@ -28,10 +28,10 @@ namespace PilotIntelligentChat.Core.Tests
         {
             _pilot = new PilotTools(_gateway, _cards, _mode, groupEnabled: group => group != PilotToolGroups.Work);
             var sets = new DataSetStore();
-            var providers = new List<IMcpToolProvider> { _pilot, DataSetTools.Create(sets, null, _mode, _cards, null) };
+            var providers = new List<IMcpToolProvider> { new PilotExternalTools(_pilot), DataSetTools.Create(sets, null, _mode, _cards, null) };
             new PilotCodeModeModule().ContributeTools(new ToolModuleContext { Providers = providers, DataSets = sets });
             _session = new CompositeToolProvider(providers, dataSets: sets)
-                .UseCodeMode(new CodeModeOptions { MaxToolCalls = 32, MaxResultChars = 16000 });
+                .UseCodeMode(PilotCodeModeModule.Options());
         }
 
         public void Dispose() => _session.Dispose();
@@ -40,9 +40,45 @@ namespace PilotIntelligentChat.Core.Tests
             _session.CallAsync(name, new JObject { ["code"] = code }, CancellationToken.None);
 
         [Fact]
+        public async Task External_gateway_keeps_direct_tools_and_isolates_scripts()
+        {
+            var external = new PilotExternalTools(_pilot);
+            var names = external.ListTools().Select(t => t.Name).ToArray();
+            Assert.Equal(_pilot.ListTools().Select(t => t.Name).Concat(new[] { "search", "execute" }), names);
+            Assert.Equal(names.Length, names.Distinct().Count());
+            Assert.True(external.ListTools().Single(t => t.Name == "execute").ReadOnly);
+            var direct = await external.CallAsync("whoami", new JObject(), CancellationToken.None);
+            Assert.Equal("demo", (string)JObject.Parse(direct.Text)["login"]);
+            var hidden = _pilot.AllTools.First(t => _pilot.GroupOf(t.Name) == PilotToolGroups.Work);
+            var lookup = await external.CallAsync("search", new JObject
+            {
+                ["code"] = $"describe(['{hidden.Name}','set_attribute','execute','set_load'])",
+            }, CancellationToken.None);
+            Assert.Equal("[null,null,null,null]", lookup.Text);
+
+            _gateway.Tables["objects"] = () => FakeGateway.Table(new[] { "children" }, new object[] { 7L });
+            var answer = await external.CallAsync("execute", new JObject
+            {
+                ["code"] = @"await sleep(5);
+                    const p = await waitFor(() => tools.get_objects({ids:['22222222-2222-2222-2222-222222222222']}));
+                    return (await tools.set_view({set:p.set})).items[0].children;"
+            }, CancellationToken.None);
+            Assert.Equal("7", answer.Text);
+            var expired = await external.CallAsync("execute", new JObject
+            {
+                ["code"] = "tools.set_view({set:'s1'})"
+            }, CancellationToken.None);
+            Assert.True(expired.IsError);
+            _mode.Set(WriteMode.ReadWrite);
+            Assert.False(external.ListTools().Single(t => t.Name == "execute").ReadOnly);
+            Assert.Empty(_cards.Requests);
+        }
+
+        [Fact]
         public async Task Prompt_keeps_access_rules_and_loads_remark_details_only_when_visible()
         {
             var profile = Plugin.Hosting.PilotProfile.Create();
+            Assert.True(profile.ProvidesExternalCodeMode);
             Assert.True(profile.SystemPrompt.Length < 1000);
             Assert.Contains("После отказа", profile.SystemPrompt);
             Assert.DoesNotContain("add_remarks", profile.SystemPrompt);
@@ -113,7 +149,7 @@ namespace PilotIntelligentChat.Core.Tests
         [Fact]
         public async Task Model_receives_two_schemas_and_only_the_returned_field()
         {
-            var args = new JObject { ["code"] = "async () => (await tools.whoami({})).login" };
+            var args = new JObject { ["code"] = "async () => { await sleep(1); return (await waitFor(() => tools.whoami({}))).login; }" };
             var handler = new FakeHandler((i, request, body) => i == 0
                 ? FakeHandler.Sse(FakeHandler.ToolDelta(0, "call_1", "execute", args.ToString()), FakeHandler.TextDelta("", "tool_calls"))
                 : FakeHandler.Sse(FakeHandler.TextDelta("demo", "stop")));
@@ -293,14 +329,20 @@ namespace PilotIntelligentChat.Core.Tests
         }
 
         [Theory]
-        [InlineData(ConfirmationDecision.Approved, false)]
-        [InlineData(ConfirmationDecision.Rejected, true)]
-        public async Task Writes_still_go_through_the_confirmation_card(ConfirmationDecision decision, bool refused)
+        [InlineData(ConfirmationDecision.Approved, false, false)]
+        [InlineData(ConfirmationDecision.Rejected, true, false)]
+        [InlineData(ConfirmationDecision.Approved, false, true)]
+        [InlineData(ConfirmationDecision.Rejected, true, true)]
+        public async Task Writes_still_go_through_the_confirmation_card(ConfirmationDecision decision, bool refused, bool external)
         {
             _mode.Set(WriteMode.ReadWrite);
             _cards.Decision = decision;
-            Assert.False(_session.ListTools().Single(t => t.Name == "execute").ReadOnly);
-            var result = await Call("execute", "async () => tools.set_attribute({id:'22222222-2222-2222-2222-222222222222',attribute:'Code',value:'B'})");
+            IMcpToolProvider provider = external ? new PilotExternalTools(_pilot) : _session;
+            Assert.False(provider.ListTools().Single(t => t.Name == "execute").ReadOnly);
+            var result = await provider.CallAsync("execute", new JObject
+            {
+                ["code"] = "await sleep(5); return tools.set_attribute({id:'22222222-2222-2222-2222-222222222222',attribute:'Code',value:'B'});"
+            }, CancellationToken.None);
             Assert.Single(_cards.Requests);
             Assert.Equal(refused, result.IsError);
             Assert.Equal(refused, result.IsDeclined);
