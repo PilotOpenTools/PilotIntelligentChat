@@ -30,26 +30,6 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      # Проверяем пакеты из mahach666/NetIntelligentChat#34 только в этой ветке до публикации на NuGet.
-      - uses: actions/checkout@v7
-        if: github.head_ref == 'codex/netintelligentchat-0.1.15'
-        with:
-          repository: mahach666/NetIntelligentChat
-          ref: cf881449f597f365faca6224c4442f727beda834
-          path: .nic
-          persist-credentials: false
-
-      - name: Сборка пакетов NetIntelligentChat 0.1.15 для проверки интеграции
-        if: github.head_ref == 'codex/netintelligentchat-0.1.15'
-        shell: pwsh
-        run: |
-          foreach ($project in 'Core', 'Sources', 'Parquet') {
-            dotnet pack ".nic/src/NetIntelligentChat.$project" -c Release -o "$env:RUNNER_TEMP/nic-feed"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          "RestoreAdditionalProjectSources=$env:RUNNER_TEMP/nic-feed" >> $env:GITHUB_ENV
-          "NUGET_PACKAGES=$env:RUNNER_TEMP/nic-packages" >> $env:GITHUB_ENV
-
       - name: Сборка
         run: dotnet build PilotIntelligentChat.sln -c Release -nologo -warnaserror
 
