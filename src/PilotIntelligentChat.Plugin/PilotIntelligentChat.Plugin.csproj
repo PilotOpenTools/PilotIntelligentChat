@@ -18,6 +18,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Xml.Linq" />
     <PackageReference Include="Ascon.Pilot.SDK" Version="26.20.0">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>

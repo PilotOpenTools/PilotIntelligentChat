@@ -10,6 +10,7 @@ namespace PilotIntelligentChat.Plugin.Pilot
     {
         public IMessagesRepository Messages { get; set; }
         public IMessageBuilder MessageBuilder { get; set; }
+        public IPilotServiceProvider Services { get; set; }
         public IPersonalSettings Settings { get; set; }
     }
 }

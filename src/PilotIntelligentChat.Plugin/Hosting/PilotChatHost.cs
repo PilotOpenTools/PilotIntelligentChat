@@ -108,6 +108,7 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Tools(services => new PilotExternalTools(new PilotTools(
                     new PilotGateway(repository, search, modifier, tabs, services.Ui, Selection, services.Log, files, dialogs, clientInfo, extra),
                     services.Confirmations, services.Mode, services.Log, groupEnabled: services.IsToolGroupEnabled, filePolicy: services.FilePolicy)))
+                .Updates(new PilotIntelligentChat.Update.PilotUpdates(repository, modifier, extra?.Services).CheckAsync)
                 .Defaults(PilotDefaults.FirstRun)
                 .StandardModules()
                 .Module(new PilotCodeModeModule())
