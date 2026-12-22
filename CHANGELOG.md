@@ -4,7 +4,13 @@
 
 ## [Не выпущено]
 
-Добавлены вложения через скрепку, перетаскивание и буфер обмена, страницы PDF и OCR, цели чата и отключённый по умолчанию профиль DeskDive.
+## [0.4.0] - 2026-12-22
+
+- Во встроенный чат можно добавлять файлы через скрепку, перетаскивание и Ctrl+V. Для длинных путей и списков используйте «Вставить пути к файлам…».
+- Чат извлекает текст выбранных страниц PDF и распознаёт сканы с помощью Windows OCR. Сверяйте распознанные размеры с исходным чертежом.
+- Команда `/goal` задаёт цель на срок до пяти ходов за запуск. Работу можно приостановить и возобновить.
+- Для управления экраном можно подключить DeskDive через MCP. По умолчанию доступ выключен. Каждый вызов требует подтверждения.
+- Общая библиотека NetIntelligentChat обновлена до 0.1.16. Для этих функций достаточно встроенного агента и API-ключа модели. Внешний ACP-агент не требуется.
 
 ## [0.3.9] - 2026-12-22
 
@@ -234,7 +240,8 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.9...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.9...v0.4.0
 [0.3.9]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.6...v0.3.7
