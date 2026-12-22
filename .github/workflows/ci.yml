@@ -41,7 +41,8 @@ jobs:
         shell: pwsh
         run: |
           # Тесты пишут coverage.cobertura.xml через coverlet.collector; без него отчёт собирать не из чего.
-          $reports = @(Get-ChildItem TestResults -Recurse -Filter coverage.cobertura.xml -ErrorAction SilentlyContinue)
+          # Нужны только файлы из каталогов сборщика TestResults/<GUID>. Копию того же отчёта логгер trx кладёт глубже, и вместе с ней ReportGenerator удваивает число посещений строк.
+          $reports = @(Get-ChildItem TestResults/*/coverage.cobertura.xml -ErrorAction SilentlyContinue)
           if ($reports.Count -eq 0) { Write-Error "Тесты не создали coverage.cobertura.xml"; exit 1 }
           dotnet tool restore
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
