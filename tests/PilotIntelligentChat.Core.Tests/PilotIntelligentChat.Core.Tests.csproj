@@ -28,4 +28,8 @@
     <EmbeddedResource Include="Fixtures\*.pdf" LogicalName="Fixtures.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\src\PilotIntelligentChat.Plugin\Update\Core\*.cs" LinkBase="Update\Core" />
+  </ItemGroup>
+
 </Project>

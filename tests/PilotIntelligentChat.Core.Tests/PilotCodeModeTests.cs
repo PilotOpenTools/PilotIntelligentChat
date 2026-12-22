@@ -46,6 +46,13 @@ namespace PilotIntelligentChat.Core.Tests
             _session.CallAsync(name, new JObject { ["code"] = code }, CancellationToken.None);
 
         [Fact]
+        public void Profile_reports_the_loaded_assembly_version()
+        {
+            var expected = typeof(Plugin.Hosting.PilotProfile).Assembly.GetName().Version.ToString(3);
+            Assert.Equal(expected, Plugin.Hosting.PilotProfile.Create().Version);
+        }
+
+        [Fact]
         public async Task External_gateway_keeps_direct_tools_and_isolates_scripts()
         {
             var external = new PilotExternalTools(_pilot);

@@ -33,8 +33,17 @@ jobs:
       - name: Сборка
         run: dotnet build PilotIntelligentChat.sln -c Release -nologo -warnaserror
 
+      - name: Файлы релиза
+        shell: pwsh
+        run: ./tools/pack-release.ps1
+
       - name: Тесты
-        run: dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content Directory.Build.props -Raw)
+          $env:PILOTINTELLIGENTCHAT_RELEASE_VERSION = $props.Project.PropertyGroup.Version -replace '-.*$', ''
+          $env:PILOTINTELLIGENTCHAT_RELEASE_ZIP = (Resolve-Path artifacts/PilotIntelligentChat.zip).Path
+          dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
 
       - name: Снимки интерфейса
         shell: pwsh
@@ -49,10 +58,6 @@ jobs:
           name: ui-preview
           path: ui-preview/*.png
           if-no-files-found: ignore
-
-      - name: Файлы релиза
-        shell: pwsh
-        run: ./tools/pack-release.ps1
 
       - name: Пакет контракта подключается как чужой модуль
         shell: pwsh

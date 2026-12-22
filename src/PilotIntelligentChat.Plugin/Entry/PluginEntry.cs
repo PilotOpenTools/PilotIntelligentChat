@@ -31,9 +31,10 @@ namespace PilotIntelligentChat.Plugin.Entry
             [Import(AllowDefault = true)] IFileProvider files,
             [Import(AllowDefault = true)] IMessagesRepository messages,
             [Import(AllowDefault = true)] IMessageBuilder messageBuilder,
-            [Import(AllowDefault = true)] IPersonalSettings personalSettings)
+            [Import(AllowDefault = true)] IPersonalSettings personalSettings,
+            [Import(AllowDefault = true)] IPilotServiceProvider services = null)
         {
-            var extra = new PilotServices { Messages = messages, MessageBuilder = messageBuilder, Settings = personalSettings };
+            var extra = new PilotServices { Messages = messages, MessageBuilder = messageBuilder, Settings = personalSettings, Services = services };
             PilotChatHost.EnsureStarted(repository, tabs, search, modifier, clientInfo, dialogs, files, extra);
         }
 

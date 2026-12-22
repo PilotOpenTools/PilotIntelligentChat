@@ -23,3 +23,7 @@
 - `Ascon.Pilot.SDK` и `Ascon.Pilot.Server.Api` 26.20.0 (ASCON): Apache-2.0 по метаданным пакетов. Модуль компилируется против них, а во время работы использует библиотеки уже запущенного клиента Pilot.
 - `Microsoft.Windows.SDK.Contracts` 10.0.19041.1 (описания типов Windows для рендера страниц PDF): условия [Windows SDK](https://aka.ms/WinSDKLicenseURL), © Microsoft Corporation. Пакет даёт только описания типов для компиляции.
 - `Newtonsoft.Json` в модуле клиента: берётся из клиента Pilot, в архив не копируется.
+
+## Обновление модуля
+
+Код в `src/PilotIntelligentChat.Plugin/Update` и тесты обновления адаптированы из [PilotOpenTools/PilotLookUp](https://github.com/PilotOpenTools/PilotLookUp/tree/97839ac27fcb9992a11af74b52805ee9c85f4fb2/src/Update), Apache License 2.0 (см. LICENSE). Изменены привязка к продукту и объекту модуля, проверка подтверждённого релиза, установка и интеграция в чат.
