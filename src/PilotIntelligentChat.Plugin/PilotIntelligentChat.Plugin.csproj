@@ -9,6 +9,7 @@
   -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <DefineConstants>$(DefineConstants);NIC_WINDOWS_DOCUMENTS</DefineConstants>
     <AssemblyName>PilotIntelligentChat.ext2</AssemblyName>
     <RootNamespace>PilotIntelligentChat.Plugin</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
