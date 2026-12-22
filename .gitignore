@@ -7,6 +7,7 @@ obj/
 packages/
 *.nupkg
 TestResults/
+coverage-report/
 
 # Файлы релиза, их собирает tools/pack-release.ps1
 artifacts/

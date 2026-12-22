@@ -43,7 +43,28 @@ jobs:
           $props = [xml](Get-Content Directory.Build.props -Raw)
           $env:PILOTINTELLIGENTCHAT_RELEASE_VERSION = $props.Project.PropertyGroup.Version -replace '-.*$', ''
           $env:PILOTINTELLIGENTCHAT_RELEASE_ZIP = (Resolve-Path artifacts/PilotIntelligentChat.zip).Path
-          dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
+          dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx" --collect:"XPlat Code Coverage" --results-directory TestResults
+
+      - name: Отчёт о покрытии
+        if: always()
+        shell: pwsh
+        run: |
+          # Тесты пишут coverage.cobertura.xml через coverlet.collector; без него отчёт собирать не из чего.
+          # Нужны только файлы из каталогов сборщика TestResults/<GUID>. Копию того же отчёта логгер trx кладёт глубже, и вместе с ней ReportGenerator удваивает число посещений строк.
+          $reports = @(Get-ChildItem TestResults/*/coverage.cobertura.xml -ErrorAction SilentlyContinue)
+          if ($reports.Count -eq 0) { Write-Error "Тесты не создали coverage.cobertura.xml"; exit 1 }
+          dotnet tool restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet reportgenerator "-reports:$($reports.FullName -join ';')" "-targetdir:coverage-report" "-reporttypes:Html;MarkdownSummaryGithub"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content coverage-report/SummaryGithub.md -Encoding UTF8 | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage-report/
+          if-no-files-found: error
 
       - name: Снимки интерфейса
         shell: pwsh
