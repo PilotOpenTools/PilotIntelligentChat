@@ -16,6 +16,12 @@ using Xunit;
 
 namespace PilotIntelligentChat.Core.Tests
 {
+    // Jint counts allocations on the executing thread. During sleep or waitFor another
+    // xUnit collection can reuse that thread and consume the script's memory budget.
+    [CollectionDefinition("Pilot Code Mode", DisableParallelization = true)]
+    public sealed class PilotCodeModeCollection { }
+
+    [Collection("Pilot Code Mode")]
     public class PilotCodeModeTests : IDisposable
     {
         private readonly FakeGateway _gateway = new FakeGateway();
@@ -63,6 +69,7 @@ namespace PilotIntelligentChat.Core.Tests
                     const p = await waitFor(() => tools.get_objects({ids:['22222222-2222-2222-2222-222222222222']}));
                     return (await tools.set_view({set:p.set})).items[0].children;"
             }, CancellationToken.None);
+            Assert.False(answer.IsError, answer.Text);
             Assert.Equal("7", answer.Text);
             var expired = await external.CallAsync("execute", new JObject
             {
