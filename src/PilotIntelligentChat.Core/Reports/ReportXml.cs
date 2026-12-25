@@ -147,7 +147,6 @@ namespace PilotIntelligentChat.Core.Reports
         /// </summary>
         public static string Renumber(string content, out int changed)
         {
-            var declared = new List<int>();
             var texts = new List<string>();
             var regex = new Regex("(?<=\\s)Ref=\"([^\"]*)\"");
             foreach (Match m in regex.Matches(content))
