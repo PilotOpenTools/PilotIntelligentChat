@@ -4,6 +4,8 @@
 
 ## [Не выпущено]
 
+## [0.5.0] - 2026-12-25
+
 - Общая библиотека NetIntelligentChat обновлена с 0.1.17 до 0.4.2. Главное из неё:
   - **Claude как агент.** Чат работает через установленную программу `claude` и вход, сделанный в ней, без ключа API. Claude получает только инструменты чата, с тем же режимом доступа и карточками.
   - Чат сам находит установленные программы-агенты и предлагает их на первом экране и в настройках.
@@ -258,7 +260,8 @@
 - Тесты сеанса с ACP-движком перенесены в репозиторий NetIntelligentChat: они проверяют общий чат, а не Pilot.
 - Из репозитория убраны скрипты, конфиги и журналы прогонов предварительных исследований (`docs/spike/engine`): в них зашиты пути стенда разработчика. Отчёт `docs/spike/report.md` остался.
 
-[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.4.0...HEAD
+[Не выпущено]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.9...v0.4.0
 [0.3.9]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/PilotOpenTools/PilotIntelligentChat/compare/v0.3.7...v0.3.8
