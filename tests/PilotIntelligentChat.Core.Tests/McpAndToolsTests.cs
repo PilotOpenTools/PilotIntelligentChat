@@ -192,13 +192,21 @@ namespace PilotIntelligentChat.Core.Tests
             var groups = new[] { PilotToolGroups.Read, PilotToolGroups.Edit, PilotToolGroups.Files, PilotToolGroups.Remarks, PilotToolGroups.Reports, PilotToolGroups.Client, PilotToolGroups.Work };
             var defaults = PilotToolGroups.Declared.Where(g => g.EnabledByDefault).Select(g => g.Id).ToHashSet();
 
+            // Служебное поле _meta читает программа агента, в запрос к модели оно не попадает.
+            static int Length(McpToolDefinition tool)
+            {
+                var json = tool.ToJson();
+                json.Remove("_meta");
+                return json.ToString(Newtonsoft.Json.Formatting.None).Length;
+            }
+
             int Size(PilotTools tools, Func<string, bool> inGroup = null) =>
-                tools.ListTools().Where(t => inGroup == null || inGroup(tools.GroupOf(t.Name))).Sum(t => t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length);
+                tools.ListTools().Where(t => inGroup == null || inGroup(tools.GroupOf(t.Name))).Sum(Length);
 
             var read = Size(readOnly, defaults.Contains);
             var usual = Size(readWrite, defaults.Contains);
             var all = Size(readWrite);
-            var biggest = string.Join(", ", readWrite.ListTools().Select(t => new { t.Name, Size = t.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length }).OrderByDescending(t => t.Size).Take(12).Select(t => t.Name + "=" + t.Size));
+            var biggest = string.Join(", ", readWrite.ListTools().Select(t => new { t.Name, Size = Length(t) }).OrderByDescending(t => t.Size).Take(12).Select(t => t.Name + "=" + t.Size));
             var breakdown = "самые крупные: " + biggest + "; " + string.Join(", ", groups.Select(g => g + "=" + Size(readWrite, x => x == g)));
 
             Assert.True(read < 22600, "Описание инструментов чтения (группы по умолчанию) выросло до " + read + " символов: это токены каждого запроса. По группам: " + breakdown);

@@ -1,24 +1,26 @@
 <Project>
 
   <!--
-    Исходные файлы контракта из пакета NetIntelligentChat.Sources (его только скачивают, в сборку он здесь не подключается).
-    Один список на три потребителя: пакет Contracts (контентные файлы), образец модуля (компилирует их напрямую) и проверка
-    пакета в CI. Реестр источников (ChatToolSourceRegistry) сюда не входит: он нужен только чату.
+    Исходные файлы контракта: общие из пакета NetIntelligentChat.Contracts (его только скачивают, в сборку он здесь не подключается)
+    и PilotToolBuilder.cs с инструментами на потоке клиента. Один список на двух потребителей: пакет Contracts (контентные файлы)
+    и образец модуля (компилирует их напрямую).
+    Реестр источников (ChatToolSourceRegistry) сюда не входит: он нужен только чату.
   -->
   <PropertyGroup>
-    <NicCore>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))netintelligentchat.sources/$(NicVersion)/src/NetIntelligentChat.Core/</NicCore>
+    <NicContracts>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))netintelligentchat.contracts/$(NicVersion)/contentFiles/cs/any/NetIntelligentChat.Contracts/</NicContracts>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageDownload Include="NetIntelligentChat.Sources" Version="[$(NicVersion)]" />
+    <PackageDownload Include="NetIntelligentChat.Contracts" Version="[$(NicVersion)]" />
   </ItemGroup>
 
   <ItemGroup>
-    <ContractSource Include="$(NicCore)Extensibility\ChatToolSource.cs" />
-    <ContractSource Include="$(NicCore)Extensibility\ChatToolSources.cs" />
-    <ContractSource Include="$(NicCore)Extensibility\SharedToolSources.cs" />
-    <ContractSource Include="$(NicCore)Tools\ToolArgs.cs" />
-    <ContractSource Include="$(NicCore)Host\Confirmation.cs" />
+    <ContractSource Include="$(NicContracts)ChatToolSource.g.cs" />
+    <ContractSource Include="$(NicContracts)ChatToolSources.g.cs" />
+    <ContractSource Include="$(NicContracts)SharedToolSources.g.cs" />
+    <ContractSource Include="$(NicContracts)ToolArgs.g.cs" />
+    <ContractSource Include="$(NicContracts)Confirmation.g.cs" />
+    <ContractSource Include="$(MSBuildThisFileDirectory)PilotToolBuilder.cs" />
   </ItemGroup>
 
 </Project>

@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Windows;
-using Ascon.Pilot.SDK;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Extensibility;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Tools;
+using PilotIntelligentChat.Extensibility;
 
 namespace ExampleChatModule
 {
@@ -16,13 +15,7 @@ namespace ExampleChatModule
     /// </summary>
     public sealed class ExampleToolSource : IChatToolSource
     {
-        private readonly IObjectsRepository _repository;
         private readonly List<string> _notes = new List<string>();
-
-        public ExampleToolSource(IObjectsRepository repository)
-        {
-            _repository = repository;
-        }
 
         public string Id => "example";
 
@@ -33,10 +26,10 @@ namespace ExampleChatModule
         public void DescribeTools(IChatToolBuilder tools)
         {
             tools
-                .Read("whoami", "Кто сейчас вошёл в Pilot (имя и логин).", ToolArgs.Schema(new JObject()), async (args, ct) =>
+                // Объекты SDK Pilot привязаны к потоку клиента: ReadPilot выполняет код на нём.
+                .ReadPilot("whoami", "Кто сейчас вошёл в Pilot (имя и логин).", ToolArgs.Schema(new JObject()), (pilot, args) =>
                 {
-                    // Объекты SDK Pilot привязаны к потоку клиента: вызываем их через его Dispatcher.
-                    var person = await Application.Current.Dispatcher.InvokeAsync(() => _repository.GetCurrentPerson());
+                    var person = pilot.Repository.GetCurrentPerson();
                     return new { person.DisplayName, person.Login };
                 })
                 .Read("notes", "Заметки, которые модуль запомнил.", ToolArgs.Schema(new JObject()),
