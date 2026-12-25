@@ -136,8 +136,19 @@ namespace PilotIntelligentChat.Isolation.Tests
             }
         }
 
-        // Библиотека загружается по той ссылке, которую записал в модуль компилятор.
-        private Assembly Library(string name) =>
-            Assembly.Load(_plugin.GetReferencedAssemblies().Single(r => r.Name == name || r.Name == Prefix + name));
+        /// <summary>
+        /// Библиотека по той ссылке, которую записал в модуль компилятор. Файл рядом с модулем .NET находит сам, только когда просит модуль,
+        /// а здесь просит тест, поэтому путь указан явно.
+        /// </summary>
+        private Assembly Library(string name)
+        {
+            var reference = _plugin.GetReferencedAssemblies().Single(r => r.Name == name || r.Name == Prefix + name);
+            if (!NextToPlugin.Contains(name))
+                return Assembly.Load(reference);
+            var library = Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(_plugin.Location), reference.Name + ".dll"));
+            if (library.FullName != reference.FullName)
+                throw new InvalidOperationException("Рядом с модулем " + library.FullName + ", а нужна " + reference.FullName);
+            return library;
+        }
     }
 }
