@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet pack завершился с кодом
 $out = Join-Path $root 'src/PilotIntelligentChat.Plugin/bin/Release/net48'
 $stage = Join-Path $artifacts 'stage'
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'bridge') | Out-Null
-foreach ($name in 'PilotIntelligentChat.ext2.dll', 'Jint.dll', 'Acornima.dll') {
+foreach ($name in 'PilotIntelligentChat.ext2.dll', 'PilotIntelligentChat.Jint.dll', 'PilotIntelligentChat.Acornima.dll') {
     Copy-Item (Join-Path $out $name) $stage
 }
 Copy-Item (Join-Path $out 'bridge/*') (Join-Path $stage 'bridge') -Exclude *.pdb

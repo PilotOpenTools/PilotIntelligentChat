@@ -112,7 +112,9 @@ namespace PilotIntelligentChat.Plugin.Hosting
                 .Defaults(PilotDefaults.FirstRun)
                 .StandardModules()
                 .Module(new PilotCodeModeModule())
-                .UseCodeMode(PilotCodeModeModule.Options());
+                .UseCodeMode(PilotCodeModeModule.Options())
+                .ModuleCalls(new PilotModuleCalls((work, cancellation) => ui.InvokeAsync(work, DispatcherPriority.Normal, cancellation).Task, ui.CheckAccess, repository))
+                .EngineTools((application, modules) => ((PilotExternalTools)application).With(modules));
 #if NIC_ENGINES
             builder.Module(new ExternalEnginesModule());
 #endif

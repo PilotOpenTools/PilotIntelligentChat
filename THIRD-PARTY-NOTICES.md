@@ -13,6 +13,8 @@
 - Библиотеки совместимости Microsoft, которые нужны PdfPig на .NET Framework: `Microsoft.Bcl.HashCode` 6.0.0, `System.Buffers` 4.6.0, `System.Memory` 4.6.0, `System.Numerics.Vectors` 4.6.0, `System.Runtime.CompilerServices.Unsafe` 6.1.2. Лицензия MIT, © Microsoft Corporation, [licenses/MIT.txt](licenses/MIT.txt). Вшиты так же, как PdfPig.
 - Образцы отчётов `.repx` (15 файлов в `src/PilotIntelligentChat.Core/Reports/Samples`) взяты из проекта [PilotMCP](https://github.com/PilotOpenTools/PilotMCP): Apache-2.0.
 
+Перечисленные библиотеки, включая `Jint` и `Acornima` рядом с модулем, изменены при сборке: имя сборки получает префикс `PilotIntelligentChat.`, ссылки между ними обновлены, подпись строгого имени снята ([IsolateLibraries.targets](https://github.com/PilotOpenTools/PilotIntelligentChat/blob/main/src/Build/IsolateLibraries.targets), перенесён из [RevitIntelligentChat](https://github.com/mahach666/RevitIntelligentChat), Apache-2.0). Код библиотек не менялся.
+
 ## В папке `bridge` архива модуля
 
 - `nic-bridge.exe` (мост для внешних движков, часть NetIntelligentChat): Apache-2.0.

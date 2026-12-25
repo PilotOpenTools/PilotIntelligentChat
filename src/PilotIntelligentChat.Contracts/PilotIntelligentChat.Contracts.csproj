@@ -2,11 +2,11 @@
 
   <!--
     Пакет NuGet только с исходниками: контракт, через который другие модули Pilot отдают чату свои инструменты
-    (IChatToolSource, IChatToolBuilder, ChatToolSources, ToolArgs, ToolFailure, ConfirmationRequest).
+    (IChatToolSource, IChatToolBuilder, ChatToolSources, HostCalls, ToolArgs, ToolFailure, ConfirmationRequest, ReadPilot и WritePilot).
     Файлы попадают в проект потребителя как Compile (contentFiles) и собираются в его сборку. Общей сборки нет: клиент Pilot
     грузит модули по порядку имён папок, а модуль, который ссылается на ещё не загруженную сборку, не стартует.
     Связь с чатом идёт строками через данные домена приложения (см. SharedToolSources), порядок загрузки не важен.
-    Исходники те же, что в модуле чата (пакет NetIntelligentChat.Sources): расхождения контракта и чата исключены.
+    Общие исходники из пакета NetIntelligentChat.Contracts той же версии, что и чат: расхождения контракта и чата исключены.
   -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>

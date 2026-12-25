@@ -29,13 +29,33 @@
    <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.4.0" />
    ```
 
-   Пакет лежит на [nuget.org](https://www.nuget.org/packages/PilotIntelligentChat.Contracts); тот же `.nupkg` приложен к каждому [релизу](https://github.com/PilotOpenTools/PilotIntelligentChat/releases). Собрать самому: `dotnet pack src/PilotIntelligentChat.Contracts -c Release` и положить результат в локальный источник NuGet. В пакете нет сборок: пять файлов `.cs` с типами `IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest` попадают в ваш проект как `Compile`. Зависимость от Newtonsoft.Json в пакете помечена как «без runtime»: библиотеку в ваш zip класть не нужно, её уже загрузил клиент.
-2. **Источник.** Реализуйте `IChatToolSource` (образец: [samples/ExampleChatModule/ExampleToolSource.cs](https://github.com/PilotOpenTools/PilotIntelligentChat/blob/main/samples/ExampleChatModule/ExampleToolSource.cs)). Объекты SDK Pilot привязаны к потоку клиента, а всё, что чат просит у модуля (вызов, `DescribeTools`, текст карточки), приходит из фонового потока: SDK вызывайте через `Application.Current.Dispatcher`, но в `DescribeTools` и в описании карточки на поток клиента не ждите (чат ждёт ответ не дольше 10 секунд и пропускает молчащий источник).
+   Пакет лежит на [nuget.org](https://www.nuget.org/packages/PilotIntelligentChat.Contracts); тот же `.nupkg` приложен к каждому [релизу](https://github.com/PilotOpenTools/PilotIntelligentChat/releases). Собрать самому: `dotnet pack src/PilotIntelligentChat.Contracts -c Release` и положить результат в локальный источник NuGet. В пакете нет сборок: шесть файлов `.cs` с типами `IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `HostCalls`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest`, `PilotCall` и `PilotToolBuilder` попадают в ваш проект как `Compile`. Зависимость от Newtonsoft.Json в пакете помечена как «без runtime»: библиотеку в ваш zip класть не нужно, её уже загрузил клиент. На `Ascon.Pilot.SDK` модуль ссылается сам, как и раньше.
+2. **Источник.** Реализуйте `IChatToolSource` (образец: [samples/ExampleChatModule/ExampleToolSource.cs](https://github.com/PilotOpenTools/PilotIntelligentChat/blob/main/samples/ExampleChatModule/ExampleToolSource.cs)). Объекты SDK Pilot привязаны к потоку клиента, а всё, что чат просит у модуля, приходит из фонового потока. Инструменты, которым нужен SDK, объявляйте через `ReadPilot` и `WritePilot` ([ниже](#работа-на-потоке-клиента)): чат сам выполнит их где нужно. В `DescribeTools` на поток клиента не ждите: чат ждёт ответ не дольше 10 секунд и пропускает молчащий источник.
 3. **Регистрация.** В стартовом классе модуля (`[Export(typeof(IDataPlugin))]`) вызовите `ChatToolSources.Register(new MyTools(...))` ([ExampleStartup](https://github.com/PilotOpenTools/PilotIntelligentChat/blob/main/samples/ExampleChatModule/ExampleStartup.cs)). Больше ничего не нужно: ни проверок наличия чата, ни подписки на загрузку сборок.
 4. **Установка.** Модуль чата ставится как обычно. Назначать его «в связке» с вашим модулем не требуется: если чата у пользователя нет, ваш модуль работает, регистрация просто остаётся без читателя.
-5. **Включение в чате.** Пользователь включает ваш модуль в настройках чата: «Доступ → Подключённые модули». По умолчанию он выключен. Хотите включить заранее для всей компании: настройки первого запуска хозяина (`ChatHostBuilder.Defaults` в `PilotChatHost`, ключ `ChatSettings.ToolSourceKey("ваш-id")` в `ToolGroups`).
+5. **Включение в чате.** По умолчанию модуль выключен. В начале беседы чат один раз сообщает, что новый модуль предлагает инструменты, а пользователь включает его в настройках: «Доступ → Подключённые модули». Разрешение относится к сборке, которой его дали: если тот же идентификатор займёт другая сборка, модуль снова выключен. Хотите включить заранее для всей компании: настройки первого запуска хозяина (`ChatHostBuilder.Defaults` в `PilotChatHost`, ключ `ChatSettings.ToolSourceKey("ваш-id")` в `ToolGroups`).
 
 Образец собирается из тех же файлов, что и пакет (список в [ContractSources.props](https://github.com/PilotOpenTools/PilotIntelligentChat/blob/main/src/PilotIntelligentChat.Contracts/ContractSources.props)); в CI отдельный проект [tests/PackageConsumer](https://github.com/PilotOpenTools/PilotIntelligentChat/tree/main/tests/PackageConsumer) подключает собранный `.nupkg` так, как это делает чужой модуль.
+
+## Работа на потоке клиента
+
+```csharp
+public void DescribeTools(IChatToolBuilder tools) => tools
+    .ReadPilot("whoami", "Кто вошёл в Pilot", ToolArgs.Schema(new JObject()),
+        (pilot, args) => pilot.Repository.GetCurrentPerson().DisplayName)
+    .WritePilot("rename", "Переименовать",
+        ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("GUID объекта"), ["name"] = ToolArgs.Str("Новое имя") }, "id", "name"),
+        (pilot, args) => new ConfirmationRequest { Title = "переименовать", Lines = new[] { args["id"] + " → " + args["name"] } },
+        (pilot, args) => Rename(args));   // ваш IObjectModifier из MEF
+```
+
+- Нужны пакет контракта новее 0.4.0, `using PilotIntelligentChat.Extensibility;` и чат новее 0.4.0. В более старом чате такой инструмент ответит просьбой обновить чат. Вариант с `Application.Current.Dispatcher` по-прежнему работает в любой версии.
+- `pilot.Repository` это `IObjectsRepository` подключения, на котором открыт чат, `pilot.Cancellation` срабатывает при остановке чата. Остальные службы SDK модуль берёт через MEF, как обычно.
+- Клиент ждёт, пока код работает: ответы сервера, файлы и сеть ожидайте вне этого кода. Для этого объявите инструмент обычным `Read` или `Write` и вызывайте `HostCalls.RunAsync(state => …PilotCall.From(state, ct)…, ct)` только для обращений к SDK. Возвращать `Task` из кода на потоке клиента нельзя.
+- Описание карточки в `WritePilot` тоже готовится на потоке клиента и может читать данные, но не менять их.
+- Работа, которая не дождалась своей очереди за 120 секунд или до остановки чата, снимается и не выполняется. Начатая не прерывается.
+- Отмены в Pilot нет: если запись упала на полпути, сделанное до ошибки остаётся. Проверяйте всё, что можно, до первого изменения.
+- Действие, которое трудно вернуть или которое видят другие люди, помечайте `AlwaysAsk = true` в `ConfirmationRequest`: карточка появится и в режиме «Без подтверждений».
 
 ## Что гарантирует чат
 
@@ -43,7 +63,8 @@
 - Запись без карточки объявить нельзя; в режиме «Только чтение» инструменты записи скрыты. Карточка называет ваш модуль.
 - Таймаут 120 с, сбой модуля не роняет чат, число и размер описаний ограничены.
 - Источник, который не ответил на служебные запросы или ответил не JSON, пропускается и не опрашивается минуту: окно настроек не зависает.
-- Внешние движки (OpenCode, Goose) ваши инструменты не получают.
+- Внешние движки чата (OpenCode, Goose, Claude и другие) получают ваши инструменты наравне со встроенным агентом: напрямую и внутри `execute`, с тем же режимом доступа и карточками. Клиенты внешнего MCP их не получают.
+- Выключенный в настройках модуль теряет инструменты сразу, а не со следующей беседы.
 
 Ваш код выполняется в процессе клиента с правами клиента, как любой плагин: подключайте так только то, чему доверяете.
 

@@ -21,7 +21,7 @@ try {
     if ($menu.ExportDefinitions.ContractName -notcontains 'Ascon.Pilot.SDK.Menu.IMenu(Ascon.Pilot.SDK.MainViewContext)') {
         throw 'ChatMainMenu was not exported by MEF'
     }
-    foreach ($name in 'Jint', 'Acornima') {
+    foreach ($name in 'PilotIntelligentChat.Jint', 'PilotIntelligentChat.Acornima') {
         $reference = $plugin.GetReferencedAssemblies() | Where-Object Name -eq $name
         $path = (Resolve-Path (Join-Path $ModuleDir "$name.dll")).Path
         if ([Reflection.AssemblyName]::GetAssemblyName($path).FullName -ne $reference.FullName) {

@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Extensibility;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Tools;
+using PilotIntelligentChat.Extensibility;
 
 namespace PackageConsumer
 {
@@ -15,6 +16,7 @@ namespace PackageConsumer
 
         public void DescribeTools(IChatToolBuilder tools) => tools
             .Read("ping", "Ответ без побочных эффектов", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult<object>("pong"))
+            .ReadPilot("whoami", "Вызов на потоке клиента", ToolArgs.Schema(new JObject()), (pilot, args) => pilot.Repository.GetCurrentPerson().Login)
             .Write("set", "Запись с карточкой", ToolArgs.Schema(new JObject { ["v"] = ToolArgs.Str("Значение") }, "v"),
                 args => new ConfirmationRequest { Title = "записать", Lines = new[] { ToolArgs.Required(args, "v") } },
                 (args, ct) => Task.FromResult<object>(new { ok = true }));

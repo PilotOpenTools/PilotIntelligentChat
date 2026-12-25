@@ -47,6 +47,8 @@ jobs:
           $env:PILOTINTELLIGENTCHAT_RELEASE_VERSION = $props.Project.PropertyGroup.Version -replace '-.*$', ''
           $env:PILOTINTELLIGENTCHAT_RELEASE_ZIP = (Resolve-Path artifacts/PilotIntelligentChat.zip).Path
           dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/PilotIntelligentChat.Isolation.Tests -c Release --no-build -nologo
 
       # Релиз публикуется сразу; pre-release только у версий с суффиксом (например 0.2.0-rc.1).
       # Лаунчер ставит расширение из releases/latest, а pre-release и черновики туда не попадают

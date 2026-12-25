@@ -45,6 +45,9 @@ jobs:
           $env:PILOTINTELLIGENTCHAT_RELEASE_ZIP = (Resolve-Path artifacts/PilotIntelligentChat.zip).Path
           dotnet test tests/PilotIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx" --collect:"XPlat Code Coverage" --results-directory TestResults
 
+      - name: Изоляция вшитых библиотек на .NET Framework
+        run: dotnet test tests/PilotIntelligentChat.Isolation.Tests -c Release --no-build -nologo
+
       - name: Отчёт о покрытии
         if: always()
         shell: pwsh

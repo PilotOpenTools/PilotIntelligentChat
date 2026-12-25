@@ -73,9 +73,11 @@
   </ItemGroup>
 
   <!-- MEF читает типы Code Mode до запуска ChatMainMenu и подписки на AssemblyResolve.
-       Jint и его парсер нужны рядом с модулем. Остальные зависимости загружает EmbeddedLibraries. -->
+       Jint и его парсер нужны рядом с модулем. Остальные зависимости загружает EmbeddedLibraries.
+       Имена у всех библиотек свои, с префиксом модуля: см. IsolateLibraries.targets. -->
+  <Import Project="..\Build\IsolateLibraries.targets" />
   <ItemGroup>
-    <StartupLibrary Include="Jint.dll;Acornima.dll" />
+    <StartupLibrary Include="$(IsolatedLibraryPrefix)Jint.dll;$(IsolatedLibraryPrefix)Acornima.dll" />
   </ItemGroup>
   <Target Name="EmbedLibraries" BeforeTargets="AssignTargetPaths;GenerateAdditionalSources" DependsOnTargets="ResolveReferences">
     <ItemGroup>
