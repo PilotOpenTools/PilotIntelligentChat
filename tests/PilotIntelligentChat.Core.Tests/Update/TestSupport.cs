@@ -152,8 +152,8 @@ namespace PilotIntelligentChat.Update.Tests
             {
                 ["PilotIntelligentChat.ext2.dll"] = ModuleDll(version, product),
                 ["Ascon.Pilot.SDK.dll"] = Encoding.UTF8.GetBytes("sdk-" + version),
-                ["Jint.dll"] = new byte[] { 1 },
-                ["Acornima.dll"] = new byte[] { 1 },
+                ["PilotIntelligentChat.Jint.dll"] = new byte[] { 1 },
+                ["PilotIntelligentChat.Acornima.dll"] = new byte[] { 1 },
                 ["bridge/nic-bridge.exe"] = new byte[] { 1 },
                 ["bridge/nic-bridge.exe.config"] = new byte[] { 1 },
                 ["bridge/Newtonsoft.Json.dll"] = new byte[] { 1 },

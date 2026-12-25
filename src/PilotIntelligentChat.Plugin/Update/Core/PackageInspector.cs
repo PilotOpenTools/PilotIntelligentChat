@@ -80,7 +80,7 @@ namespace PilotIntelligentChat.Update
                     throw new InvalidDataException($"{MainAssembly} в архиве {fileName} принадлежит продукту «{info.Product}», а не {ProductName}.");
                 if (expected != null && ModuleVersion.Compare(info.Version, expected) != 0)
                     throw new InvalidDataException($"В архиве {fileName} сборка версии {ModuleVersion.Display(info.Version)}, а релиз обещает {ModuleVersion.Display(expected)}.");
-                foreach (var dependency in new[] { "Jint.dll", "Acornima.dll", "bridge/nic-bridge.exe",
+                foreach (var dependency in new[] { "PilotIntelligentChat.Jint.dll", "PilotIntelligentChat.Acornima.dll", "bridge/nic-bridge.exe",
                     "bridge/nic-bridge.exe.config", "bridge/Newtonsoft.Json.dll" })
                     if (!files.Any(item => string.Equals(item.Path, dependency, StringComparison.OrdinalIgnoreCase) && item.Entry.Length > 0))
                         throw new InvalidDataException($"В архиве нет обязательного файла {dependency}.");
