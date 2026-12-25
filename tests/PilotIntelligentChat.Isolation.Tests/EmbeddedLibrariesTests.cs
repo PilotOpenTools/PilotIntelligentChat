@@ -80,9 +80,8 @@ namespace PilotIntelligentChat.Isolation.Tests
             var libraries = embedded.Select(Assembly.Load).Concat(NextToPlugin.Select(Library)).ToList();
             var shared = new HashSet<string>(libraries.Select(a => a.GetName().Name).Select(n => n.StartsWith(Prefix, StringComparison.Ordinal) ? n.Substring(Prefix.Length) : n), StringComparer.OrdinalIgnoreCase);
             foreach (var assembly in libraries.Concat(new[] { _plugin }))
-                foreach (var reference in assembly.GetReferencedAssemblies())
-                    if (shared.Contains(reference.Name))
-                        problems.Add(assembly.GetName().Name + " -> " + reference.FullName);
+                foreach (var reference in assembly.GetReferencedAssemblies().Where(r => shared.Contains(r.Name)))
+                    problems.Add(assembly.GetName().Name + " -> " + reference.FullName);
             return problems.ToArray();
         }
 
