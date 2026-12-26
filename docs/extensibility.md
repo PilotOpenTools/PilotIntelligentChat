@@ -26,7 +26,7 @@
 1. **Контракт.** Подключите пакет с исходниками:
 
    ```xml
-   <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.4.0" />
+   <PackageReference Include="PilotIntelligentChat.Contracts" Version="0.5.0" />
    ```
 
    Пакет лежит на [nuget.org](https://www.nuget.org/packages/PilotIntelligentChat.Contracts); тот же `.nupkg` приложен к каждому [релизу](https://github.com/PilotOpenTools/PilotIntelligentChat/releases). Собрать самому: `dotnet pack src/PilotIntelligentChat.Contracts -c Release` и положить результат в локальный источник NuGet. В пакете нет сборок: шесть файлов `.cs` с типами `IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `HostCalls`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest`, `PilotCall` и `PilotToolBuilder` попадают в ваш проект как `Compile`. Зависимость от Newtonsoft.Json в пакете помечена как «без runtime»: библиотеку в ваш zip класть не нужно, её уже загрузил клиент. На `Ascon.Pilot.SDK` модуль ссылается сам, как и раньше.
@@ -49,7 +49,7 @@ public void DescribeTools(IChatToolBuilder tools) => tools
         (pilot, args) => Rename(args));   // ваш IObjectModifier из MEF
 ```
 
-- Нужны пакет контракта новее 0.4.0, `using PilotIntelligentChat.Extensibility;` и чат новее 0.4.0. В более старом чате такой инструмент ответит просьбой обновить чат. Вариант с `Application.Current.Dispatcher` по-прежнему работает в любой версии.
+- Нужны пакет контракта и чат версии 0.5.0 или новее, а также `using PilotIntelligentChat.Extensibility;`. В более старом чате такой инструмент ответит просьбой обновить чат. Вариант с `Application.Current.Dispatcher` по-прежнему работает в любой версии.
 - `pilot.Repository` это `IObjectsRepository` подключения, на котором открыт чат, `pilot.Cancellation` срабатывает при остановке чата. Остальные службы SDK модуль берёт через MEF, как обычно.
 - Клиент ждёт, пока код работает: ответы сервера, файлы и сеть ожидайте вне этого кода. Для этого объявите инструмент обычным `Read` или `Write` и вызывайте `HostCalls.RunAsync(state => …PilotCall.From(state, ct)…, ct)` только для обращений к SDK. Возвращать `Task` из кода на потоке клиента нельзя.
 - Описание карточки в `WritePilot` тоже готовится на потоке клиента и может читать данные, но не менять их.
